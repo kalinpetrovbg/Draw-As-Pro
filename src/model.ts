@@ -68,9 +68,16 @@ export type Link = {
   weight: number;
   dash: boolean;
   arrow: boolean;
+  via?: Pt[];
 };
 export type Page = { id: string; name: string; items: Item[]; links: Link[] };
-export type Doc = { name: string; pages: Page[]; version: 1 };
+export type Snapshot = { id: string; name: string; page: Page };
+export type Doc = {
+  snapshots?: Snapshot[];
+  name: string;
+  pages: Page[];
+  version: 1;
+};
 export const id = () => crypto.randomUUID();
 export const palette = [
   ["#ffffff", "#929bad", "#30364a"],
@@ -325,10 +332,16 @@ export function layout(page: Page, dir = "TB") {
         ? n
         : { ...n, x: Math.round(p.x - n.w / 2), y: Math.round(p.y - n.h / 2) };
     }),
-    links: page.links.map((e) => ({ ...e, start: undefined, end: undefined })),
+    links: page.links.map((e) => ({
+      ...e,
+      via: undefined,
+      start: undefined,
+      end: undefined,
+    })),
   };
 }
 export function split(p: Page, n: Item, l: Link): Page {
+  const { via, ...plain } = l;
   const a = p.items.find((i) => i.id === l.from)!,
     b = p.items.find((i) => i.id === l.to)!;
   const u = center(a),
@@ -360,8 +373,8 @@ export function split(p: Page, n: Item, l: Link): Page {
     items: [...items, middle],
     links: [
       ...p.links.filter((e) => e.id !== l.id),
-      { ...l, to: n.id, end: undefined },
-      { ...l, id: id(), from: n.id, start: undefined, label: "" },
+      { ...plain, to: n.id, end: undefined },
+      { ...plain, id: id(), from: n.id, start: undefined, label: "" },
     ],
   };
 }

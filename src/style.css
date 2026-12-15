@@ -1,6 +1,92 @@
 * {
   box-sizing: border-box;
 }
+.crumbs,
+.convert {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: white;
+  box-shadow: 0 3px 12px #31335612;
+  max-width: 95%;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.crumbs {
+  top: 12px;
+  left: 12px;
+  color: #6042ce;
+  font-size: 12px;
+}
+.convert {
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.history {
+  width: min(820px, 96%);
+  overflow-wrap: anywhere;
+}
+.history button {
+  width: auto;
+  padding: 8px;
+}
+.history h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.history .primary svg {
+  color: white;
+}
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.comparison > div {
+  background: #f8f9fd;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+}
+.comparison > div > svg {
+  height: min(32vh, 310px);
+  display: block;
+}
+.inside {
+  animation: appear 0.2s ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inside {
+    animation: none;
+  }
+}
+@media (max-width: 600px) {
+  header .saved,
+  header .title svg {
+    display: none;
+  }
+  .history {
+    padding: 10px;
+  }
+  .history .row {
+    flex-wrap: wrap;
+  }
+  .present .dock span {
+    display: block;
+  }
+}
 :root {
   font:
     13px "Inter Variable",

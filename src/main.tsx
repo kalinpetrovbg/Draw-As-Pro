@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useLayoutEffect,
   useRef,
   useState,
@@ -59,13 +60,21 @@ import {
   id,
   names,
   bounds,
-  route,
   nearest,
   dist,
   sides,
 } from "./model";
 import { Library, Inspector } from "./panels";
 import { useEditor, restore } from "./store";
+import {
+  History,
+  FolderTree,
+  Route,
+  ChevronRight,
+  ChevronLeft,
+} from "lucide-react";
+import { Detail, VisualHistory } from "./details";
+import { routes, nest, ancestry, tour, recognize } from "./features";
 import { Edge, NodeArt } from "./art";
 import { save, parse } from "./files";
 import "@fontsource-variable/inter";
@@ -159,10 +168,41 @@ function App() {
     gesture = useRef<Gesture | null>(null),
     clipboard = useRef<Page | null>(null);
   const nodes = new Map(page.items.map((n) => [n.id, n]));
-  const paths = page.links.map((l) => ({
-    l,
-    ps: route(nodes.get(l.from)!, nodes.get(l.to)!, l),
-  }));
+  const paths = useMemo(() => routes(page), [page]);
+  const [deep, detail] = useState(false),
+    [pin, pinning] = useState(false),
+    [index, stepTo] = useState(-1);
+  const cameras = useRef(new Map<string, typeof view>());
+  const trail = ancestry(doc, base),
+    single = sel.length === 1 ? nodes.get(sel[0]) : undefined,
+    edgeSelected = base.links.find((l) => sel.length === 1 && sel[0] === l.id),
+    suggest = single && !single.locked ? recognize(single) : undefined;
+  const order = useMemo(() => tour(base), [base]);
+  function enter(n: Item) {
+    if (n.locked && !n.child) return;
+    const result = nest(doc, base, n);
+    if (result.doc !== doc) commit(result.doc);
+    go(result.page);
+  }
+  function updateEdge(via?: Pt[]) {
+    if (edgeSelected)
+      edit({
+        ...base,
+        links: base.links.map((l) => (l === edgeSelected ? { ...l, via } : l)),
+      });
+    pinning(false);
+  }
+  useEffect(() => {
+    if (view.z >= 1.55) detail(true);
+    if (view.z <= 1.28) detail(false);
+  }, [view.z]);
+  useEffect(() => {
+    pinning(false);
+  }, [edgeSelected?.id]);
+  useEffect(() => {
+    stepTo(-1);
+  }, [present, base.id]);
+
   const world = (e: { clientX: number; clientY: number }) => {
     const b = svg.current!.getBoundingClientRect();
     return {
@@ -172,7 +212,12 @@ function App() {
   };
   function fit(p = page) {
     const { width, height } = svg.current!.getBoundingClientRect(),
-      b = bounds(p.items),
+      b = bounds([
+        ...p.items,
+        ...p.links.flatMap(
+          (l) => l.via?.map((v) => ({ ...v, w: 1, h: 1 })) || [],
+        ),
+      ]),
       c = center(b);
     const z = Math.max(
       0.02,
@@ -189,7 +234,11 @@ function App() {
     });
   }
   useLayoutEffect(() => {
-    fit();
+    const saved = cameras.current.get(base.id);
+    if (saved && !preview && !present) {
+      camera(saved);
+      cameras.current.delete(base.id);
+    } else fit();
     const resize = () => fit();
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
@@ -224,6 +273,7 @@ function App() {
     play(false);
   }
   function go(p: Page) {
+    if (!present && !preview) cameras.current.set(base.id, view);
     clear();
     pageId(p.id);
     if (innerWidth < 840) toggleLeft(false);
@@ -265,6 +315,7 @@ function App() {
     const ids = new Map(c.items.map((n) => [n.id, id()]));
     const items = c.items.map((n) => ({
       ...n,
+      child: undefined,
       id: ids.get(n.id)!,
       x: n.x + 32,
       y: n.y + 32,
@@ -272,6 +323,7 @@ function App() {
     }));
     const links = c.links.map((l) => ({
       ...l,
+      via: l.via?.map((p) => ({ x: p.x + 32, y: p.y + 32 })),
       id: id(),
       from: ids.get(l.from)!,
       to: ids.get(l.to)!,
@@ -322,6 +374,10 @@ function App() {
     if (innerWidth < 840) {
       toggleLeft(false);
       toggleRight(false);
+    }
+    if (pin && edgeSelected) {
+      if (!node) updateEdge([...(edgeSelected.via || []), start]);
+      return;
     }
     if (space || tool === "hand" || e.button === 1) g.mode = "pan";
     else if (node && (side || tool === "connect")) {
@@ -497,7 +553,10 @@ function App() {
         : g.draft;
       edit(result);
       if (g.insert) fit(result);
-      if (g.mode === "pen") select([]);
+      if (g.mode === "pen") {
+        const stroke = result.items.at(-1)!;
+        select(recognize(stroke) ? [stroke.id] : []);
+      }
     }
     reset();
   }
@@ -517,7 +576,18 @@ function App() {
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
       if (k === "escape") {
+        pinning(false);
         clear();
+        return;
+      }
+      if (present && ["arrowdown", "arrowup", " "].includes(k)) {
+        e.preventDefault();
+        stepTo((i) =>
+          Math.max(
+            -1,
+            Math.min(order.length - 1, i + (k === "arrowup" ? -1 : 1)),
+          ),
+        );
         return;
       }
       if (present && ["arrowleft", "arrowright"].includes(k)) {
@@ -527,6 +597,16 @@ function App() {
         return;
       }
       if (menu || present || preview || gesture.current) return;
+      if (k === "f" && sel.length && !ctrl) focusOn(!focus);
+      if (k === "enter" && ctrl && single) {
+        enter(single);
+        return;
+      }
+      if (k === "backspace" && e.altKey && trail.length > 1) {
+        e.preventDefault();
+        go(trail.at(-2)!);
+        return;
+      }
       if (ctrl) {
         if (!["z", "y", "a", "c", "v", "d", "s"].includes(k)) return;
         e.preventDefault();
@@ -595,7 +675,14 @@ function App() {
       .flatMap((l) => [l.from, l.to, l.id]),
   ]);
   const dim = (key: string) =>
-    focus && sel.length && !related.has(key) ? 0.13 : 1;
+    present && order[index]
+      ? key === order[index] ||
+        page.links.some((l) => l.id === key && l.to === order[index])
+        ? 1
+        : 0.17
+      : focus && sel.length && !related.has(key)
+        ? 0.13
+        : 1;
   const z = view.z,
     step = 22 * z * (z < 0.35 ? 5 : 1),
     show = !preview && !present;
@@ -681,6 +768,13 @@ function App() {
             {status}
           </span>
           <div className="grow" />
+          <button
+            title="Visual history"
+            disabled={!!preview}
+            onClick={() => open("history")}
+          >
+            <History />
+          </button>
           <button
             title="Undo"
             disabled={!past.length || !!preview}
@@ -872,6 +966,30 @@ function App() {
               </g>
               {show && (
                 <>
+                  {page.items.map((n) => {
+                    const child =
+                      n.child && doc.pages.find((q) => q.id === n.child);
+                    return child ? (
+                      <Detail
+                        key={n.id}
+                        n={n}
+                        child={child}
+                        deep={deep}
+                        enter={() => enter(n)}
+                      />
+                    ) : null;
+                  })}
+                  {edgeSelected?.via?.map((q, i) => (
+                    <circle
+                      key={i}
+                      cx={q.x}
+                      cy={q.y}
+                      fill="#6745ed"
+                      r={6 / z}
+                      stroke="white"
+                      strokeWidth={2 / z}
+                    />
+                  ))}
                   {paths
                     .filter(({ l }) => sel.includes(l.id) || hot === l.id)
                     .map(({ l, ps }) => (
@@ -972,11 +1090,99 @@ function App() {
               }}
             />
           )}
+          {show &&
+            tool === "select" &&
+            (trail.length > 1 || single || edgeSelected || focus) && (
+              <div className="crumbs">
+                {trail.length > 1 &&
+                  trail.map((q, i) => (
+                    <button
+                      key={q.id}
+                      disabled={q === base}
+                      onClick={() => go(q)}
+                    >
+                      {i > 0 && <ChevronRight />}
+                      {q.name}
+                    </button>
+                  ))}
+                {single && (!single.locked || single.child) && (
+                  <button
+                    title="Nested diagram (Ctrl+Enter)"
+                    onClick={() => enter(single)}
+                  >
+                    <FolderTree />
+                    {single.child ? "Open inside" : "Nest diagram"}
+                  </button>
+                )}
+                {edgeSelected && (
+                  <>
+                    <button
+                      className={pin ? "on" : ""}
+                      onClick={() => pinning(!pin)}
+                    >
+                      <Route />
+                      {pin ? "Click empty canvas" : "Add waypoint"}
+                    </button>
+                    {!!edgeSelected.via?.length && (
+                      <button onClick={() => updateEdge()}>Auto route</button>
+                    )}
+                  </>
+                )}
+                {focus && (
+                  <button className="on" onClick={() => focusOn(false)}>
+                    Exit focus
+                  </button>
+                )}
+              </div>
+            )}
+          {show && suggest && single && (
+            <div className="convert">
+              <button
+                className="primary"
+                onClick={() => {
+                  edit({
+                    ...base,
+                    items: base.items.map((n) =>
+                      n.id === single.id
+                        ? { ...n, kind: suggest, points: undefined, weight: 2 }
+                        : n,
+                    ),
+                  });
+                  choose("select");
+                }}
+              >
+                <Sparkles />
+                Convert to {names[suggest]}
+              </button>
+              <button onClick={() => select([])}>Keep sketch</button>
+            </div>
+          )}
           {present ? (
-            <button className="exit outline" onClick={() => play(false)}>
-              <X />
-              Exit
-            </button>
+            <>
+              <div className="dock">
+                <button
+                  title="Previous step"
+                  disabled={index < 0}
+                  onClick={() => stepTo(index - 1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <span>
+                  {index < 0 ? "Overview" : index + 1 + " / " + order.length}
+                </span>
+                <button
+                  title="Next step"
+                  disabled={index >= order.length - 1}
+                  onClick={() => stepTo(index + 1)}
+                >
+                  <ChevronRight />
+                </button>
+              </div>
+              <button className="exit outline" onClick={() => play(false)}>
+                <X />
+                Exit
+              </button>
+            </>
           ) : preview ? (
             <div className="dock">
               <span>Preview</span>
@@ -986,6 +1192,7 @@ function App() {
               <button
                 className="active"
                 onClick={() => {
+                  cameras.current.delete(base.id);
                   edit(preview);
                   showPreview(undefined);
                 }}
@@ -1048,20 +1255,27 @@ function App() {
       {!present && (
         <footer inert={!!preview}>
           <div className="pages">
-            {doc.pages.map((p) => (
-              <button
-                key={p.id}
-                className={p === base ? "on" : ""}
-                onClick={() => go(p)}
-                onDoubleClick={() => {
-                  const name = prompt("Page name", p.name);
-                  if (name) edit({ ...p, name });
-                }}
-              >
-                <File size={15} />
-                {p.name}
-              </button>
-            ))}
+            {doc.pages
+              .filter(
+                (p) =>
+                  !doc.pages.some((parent) =>
+                    parent.items.some((n) => n.child === p.id),
+                  ),
+              )
+              .map((p) => (
+                <button
+                  key={p.id}
+                  className={p === base ? "on" : ""}
+                  onClick={() => go(p)}
+                  onDoubleClick={() => {
+                    const name = prompt("Page name", p.name);
+                    if (name) edit({ ...p, name });
+                  }}
+                >
+                  <File size={15} />
+                  {p.name}
+                </button>
+              ))}
           </div>
           <button title="Add page" onClick={() => add()}>
             <Plus />
@@ -1103,6 +1317,10 @@ function App() {
                   ["Select multiple", "Shift + click"],
                   ["Fit diagram", "0"],
                   ["Edit label", "Enter"],
+                  ["Nested diagram", "Ctrl Enter"],
+                  ["Parent diagram", "Alt Backspace"],
+                  ["Focus neighbors", "F"],
+                  ["Present steps", "↑ / ↓"],
                   ["Duplicate", "Ctrl D"],
                   ["Undo / redo", "Ctrl Z / Ctrl Y"],
                   ["Save JSON", "Ctrl S"],
@@ -1127,6 +1345,9 @@ function App() {
                 })}
           </article>
         </div>
+      )}
+      {menu === "history" && (
+        <VisualHistory p={base} fit={fit} close={() => open("")} />
       )}
     </main>
   );

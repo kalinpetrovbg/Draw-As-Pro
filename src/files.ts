@@ -1,4 +1,5 @@
 import { type Doc, type Page, names, symbols, sides, bounds } from "./model";
+import { routes } from "./features";
 export function parse(input: string): Doc {
   const d = JSON.parse(input);
   const str = (v: unknown) => typeof v === "string" && v.length < 10000;
@@ -44,6 +45,9 @@ export function parse(input: string): Doc {
     for (const l of p.links) {
       key(l.id);
       if (
+        (l.via !== undefined &&
+          (!Array.isArray(l.via) ||
+            l.via.some((v) => !num(v.x) || !num(v.y)))) ||
         !nodes.has(l.from) ||
         !nodes.has(l.to) ||
         !color(l.stroke) ||
@@ -53,6 +57,42 @@ export function parse(input: string): Doc {
         (l.end && !sides.includes(l.end))
       )
         throw Error();
+    }
+  }
+  const ids = new Set(d.pages.map((p: Page) => p.id)),
+    parents = new Map<string, string>();
+  for (const p of d.pages as Page[])
+    for (const n of p.items)
+      if (n.child !== undefined) {
+        if (!ids.has(n.child) || parents.has(n.child)) throw Error();
+        parents.set(n.child, p.id);
+      }
+  for (const p of d.pages as Page[]) {
+    let next: string | undefined = p.id;
+    const visited = new Set();
+    while (next) {
+      if (visited.has(next)) throw Error();
+      visited.add(next);
+      next = parents.get(next);
+    }
+  }
+  if (d.snapshots !== undefined) {
+    if (!Array.isArray(d.snapshots)) throw Error();
+    for (const s of d.snapshots) {
+      key(s.id);
+      if (!str(s.name) || !ids.has(s.page.id)) throw Error();
+      parse(
+        JSON.stringify({
+          version: 1,
+          name: "snapshot",
+          pages: [
+            s.page,
+            ...d.pages
+              .filter((q: Page) => q.id !== s.page.id)
+              .map((q: Page) => ({ ...q, items: [], links: [] })),
+          ],
+        }),
+      );
     }
   }
   return d;
@@ -75,7 +115,10 @@ export async function save(d: Doc, p: Page, format: string) {
   art
     .querySelectorAll("[opacity]")
     .forEach((n) => n.removeAttribute("opacity"));
-  const b = bounds(p.items),
+  const b = bounds([
+      ...p.items,
+      ...routes(p).flatMap((r) => r.ps.map((q) => ({ ...q, w: 1, h: 1 }))),
+    ]),
     w = b.w + 100,
     h = b.h + 100;
   const svg =

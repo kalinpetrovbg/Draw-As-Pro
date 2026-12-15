@@ -29,8 +29,25 @@ Changes are saved in IndexedDB for this browser profile and origin. There is one
 
 SVG, PNG and PDF export the current page. PDF contains a raster image. JSON contains all pages. No account or server-side document storage is required.
 
-## Scope of v0.1
+## Ten diagram tools in v0.2
+
+| Tool | How to use it |
+| --- | --- |
+| Smart Insert | Drop a shape on a link. Deleting a single intermediate step reconnects its neighbors. |
+| Magic Cleanup | Preview a top-down or left-to-right layout. Applying a layout resets manual routing. |
+| Shape Morph | Choose a new type in Design. The shape keeps its ID and connections. |
+| Focus Mode | Select a shape and press F to dim unrelated objects. Press F again to exit. |
+| Guided Presentation | Click Present. Step through shapes with Down and Up. Left and Right switch pages. |
+| Infinite Nesting | Select a shape and press Ctrl/Cmd-Enter. Return via breadcrumbs or Alt-Backspace. Removing the host leaves its child accessible as a separate page. |
+| Semantic Zoom | At 155% a populated child appears inside its parent. Click to enter. The preview closes at 128%. |
+| Sketch to Diagram | Press P, draw a single closed contour, then convert or keep it. Recognizes rectangles, ellipses, diamonds and triangles. Undo restores the original stroke. |
+| Smart Routing | Orthogonal paths avoid shape bounds and earlier connector labels where possible. Select a link and choose Add waypoint, then click empty space. Auto route clears waypoints. |
+| Visual History | Use the history icon beside Undo to save a named page snapshot. Compare it with the current page, revert one change or restore the page. Snapshots persist in JSON and local storage. |
+
+Snapshots apply to a single page. Snapshot nested pages separately to record their contents. Duplicating a shape copies its appearance without its child. Splitting a link resets its waypoints. Dense or overlapping shapes can force a fallback route.
+
+## Scope of v0.2
 
 Desktop-first editor built with React, TypeScript, SVG, Zustand, Dagre and Vite. Includes a checkout flow, org chart, system map and mind map. Automatic routing uses orthogonal segments. Lines can cross objects, and locked shapes can overlap rearranged neighbors. Review layout before applying it.
 
-See the [roadmap](ROADMAP.md) for nested diagrams, semantic zoom, advanced routing and visual history.
+See the [roadmap](ROADMAP.md) for further diagram libraries, collaboration features and performance work.

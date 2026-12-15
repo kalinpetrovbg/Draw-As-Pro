@@ -2,6 +2,10 @@
 
 DrawAsPro starts with the task of drawing. Each milestone should be usable without an account, hosted database or AI service.
 
+## v0.2 progress
+
+All ten diagram tools have initial implementations. See the [usage guide](README.md#ten-diagram-tools-in-v02). The first three milestones have working editor flows. Milestone 4 includes closed-stroke conversion and obstacle-aware routing with waypoints. Milestone 5 includes named per-page snapshots and selective restore. Larger libraries, reusable components, performance profiling, accessibility work and localization remain open.
+
 ## 1 · Everyday editing
 
 - Open directly into an editable example or start a blank page.
