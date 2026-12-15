@@ -1,0 +1,36 @@
+# DrawAsPro
+
+A browser-based SVG diagram editor. Start with the editable checkout flow, use **Templates** to add an example, or click **+** beside the page tabs to draw on a blank page.
+
+## Run locally
+
+Use Node.js 24 and npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the localhost address Vite prints. To run tests and produce a static build, use `npm test` and `npm run build`. Serve the resulting `dist/` directory over HTTPS or localhost.
+
+## Try it
+
+1. Drag a shape from the library onto an arrow. **Smart Insert** creates two links and makes room for the new step. Delete a single step with one incoming and one outgoing link to reconnect its neighbors.
+2. Double-click a shape or connector to edit its label. Drag from a circular handle to connect two shapes. Use the corner handles to resize.
+3. Select several shapes with Shift or drag a selection box. Change colors and typography under **Design**, change shape type using its dropdown, and lock or reorder objects in the sidebar.
+4. Choose **Magic cleanup** to preview a vertical or horizontal layout. Apply it or cancel. Use the eye button to focus on immediate neighbors.
+5. Present with the play button. Use the left and right arrow keys to change pages and Escape to exit.
+
+Hold Space and drag to pan. Scroll to zoom. Press 0 to fit. Use Ctrl/Cmd-Z to undo, Ctrl/Cmd-D to duplicate and Ctrl/Cmd-S to download editable JSON.
+
+## Storage and export
+
+Changes are saved in IndexedDB for this browser profile and origin. There is one active document with multiple pages. Opening JSON from the document menu replaces it. Download a JSON backup before switching devices or clearing browser data. Undo history is in memory only.
+
+SVG, PNG and PDF export the current page. PDF contains a raster image. JSON contains all pages. No account or server-side document storage is required.
+
+## Scope of v0.1
+
+Desktop-first editor built with React, TypeScript, SVG, Zustand, Dagre and Vite. Includes a checkout flow, org chart, system map and mind map. Automatic routing uses orthogonal segments. Lines can cross objects, and locked shapes can overlap rearranged neighbors. Review layout before applying it.
+
+See the [roadmap](ROADMAP.md) for nested diagrams, semantic zoom, advanced routing and visual history.

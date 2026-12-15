@@ -1,0 +1,1136 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
+import { createRoot } from "react-dom/client";
+import {
+  MousePointer2,
+  Hand,
+  Square,
+  Circle,
+  Waypoints,
+  Pencil,
+  Type,
+  StickyNote,
+  Undo2,
+  Redo2,
+  CloudCheck,
+  Sparkles,
+  Play,
+  Download,
+  ChevronDown,
+  Plus,
+  Minus,
+  Maximize,
+  Keyboard,
+  PanelLeft,
+  PanelRight,
+  X,
+  FilePlus,
+  FolderOpen,
+  Check,
+  File,
+  PenLine,
+  Workflow,
+  Network,
+  Server,
+  BrainCircuit,
+} from "lucide-react";
+import {
+  type Item,
+  type Page,
+  type Link,
+  type Pt,
+  type Box,
+  type Kind,
+  type Side,
+  shape,
+  sample,
+  layout,
+  split,
+  remove,
+  curve,
+  link,
+  center,
+  ports,
+  id,
+  names,
+  bounds,
+  route,
+  nearest,
+  dist,
+  sides,
+} from "./model";
+import { Library, Inspector } from "./panels";
+import { useEditor, restore } from "./store";
+import { Edge, NodeArt } from "./art";
+import { save, parse } from "./files";
+import "@fontsource-variable/inter";
+import "./style.css";
+
+const tools = [
+  ["select", MousePointer2, "Select", "V"],
+  ["hand", Hand, "Pan", "H"],
+  ["rect", Square, "Rectangle", "R"],
+  ["ellipse", Circle, "Ellipse", "O"],
+  ["connect", Waypoints, "Connector", "C"],
+  ["pen", Pencil, "Pencil", "P"],
+  ["text", Type, "Text", "T"],
+  ["note", StickyNote, "Note", "N"],
+] as const;
+const templates = [
+  "Blank page",
+  "Checkout flow",
+  "Team structure",
+  "System map",
+  "Mind map",
+];
+type Gesture = {
+  mode: string;
+  start: Pt;
+  ids: string[];
+  origin: Pt;
+  node?: Item;
+  side?: Side;
+  corner?: number;
+  points?: Pt[];
+  draft?: Page;
+  insert?: Link;
+};
+const corners = (b: Box) => [
+  [b.x, b.y],
+  [b.x + b.w, b.y],
+  [b.x + b.w, b.y + b.h],
+  [b.x, b.y + b.h],
+];
+const box = (a: Pt, b: Pt) => ({
+  x: Math.min(a.x, b.x),
+  y: Math.min(a.y, b.y),
+  w: Math.abs(a.x - b.x),
+  h: Math.abs(a.y - b.y),
+});
+const point = (e: { clientX: number; clientY: number }) => ({
+  x: e.clientX,
+  y: e.clientY,
+});
+const has = (p: Pt, b: Box, d = 0) =>
+  p.x >= b.x - d &&
+  p.y >= b.y - d &&
+  p.x <= b.x + b.w + d &&
+  p.y <= b.y + b.h + d;
+function App() {
+  const { doc, commit, history, edit, past, future, status } = useEditor();
+  useEffect(() => {
+    const resize = () => {
+      toggleLeft(innerWidth >= 840);
+      toggleRight(innerWidth >= 1050);
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const [pid, pageId] = useState(doc.pages[0].id),
+    base = doc.pages.find((p) => p.id === pid) || doc.pages[0];
+  const [draft, setDraft] = useState<Page>(),
+    [preview, showPreview] = useState<Page>(),
+    page = preview || draft || base;
+  const [sel, select] = useState<string[]>(
+      base.items[1] ? [base.items[1].id] : [],
+    ),
+    [tool, choose] = useState("select");
+  const [menu, open] = useState(""),
+    [editing, label] = useState(""),
+    [focus, focusOn] = useState(false),
+    [grid, dots] = useState(true),
+    [snap, snapping] = useState(false);
+  const [left, toggleLeft] = useState(innerWidth >= 840),
+    [right, toggleRight] = useState(innerWidth >= 1050),
+    [present, play] = useState(false);
+  const [view, camera] = useState({ x: 0, y: 0, z: 1 }),
+    [marquee, mark] = useState<Box>(),
+    [wire, line] = useState<Pt[]>(),
+    [hot, highlight] = useState(""),
+    [hover, over] = useState(""),
+    [space, hold] = useState(false);
+  const svg = useRef<SVGSVGElement>(null),
+    file = useRef<HTMLInputElement>(null),
+    gesture = useRef<Gesture | null>(null),
+    clipboard = useRef<Page | null>(null);
+  const nodes = new Map(page.items.map((n) => [n.id, n]));
+  const paths = page.links.map((l) => ({
+    l,
+    ps: route(nodes.get(l.from)!, nodes.get(l.to)!, l),
+  }));
+  const world = (e: { clientX: number; clientY: number }) => {
+    const b = svg.current!.getBoundingClientRect();
+    return {
+      x: (e.clientX - b.left - view.x) / view.z,
+      y: (e.clientY - b.top - view.y) / view.z,
+    };
+  };
+  function fit(p = page) {
+    const { width, height } = svg.current!.getBoundingClientRect(),
+      b = bounds(p.items),
+      c = center(b);
+    const z = Math.max(
+      0.02,
+      Math.min(
+        present ? 1.6 : 1,
+        (width - 64) / b.w,
+        (height - (present ? 85 : 130)) / b.h,
+      ),
+    );
+    camera({
+      x: width / 2 - c.x * z,
+      y: height / 2 - c.y * z - (present ? 0 : 32),
+      z,
+    });
+  }
+  useLayoutEffect(() => {
+    fit();
+    const resize = () => fit();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [base.id, preview, left, right, present]);
+  function zoom(factor: number, at?: Pt) {
+    const b = svg.current!.getBoundingClientRect(),
+      x = at?.x ?? b.width / 2,
+      y = at?.y ?? b.height / 2;
+    const z = Math.max(0.02, Math.min(5, view.z * factor));
+    camera({
+      x: x - ((x - view.x) * z) / view.z,
+      y: y - ((y - view.y) * z) / view.z,
+      z,
+    });
+  }
+  function reset() {
+    gesture.current = null;
+    setDraft(undefined);
+    line(undefined);
+    mark(undefined);
+    highlight("");
+    over("");
+  }
+  function clear() {
+    reset();
+    choose("select");
+    open("");
+    select([]);
+    label("");
+    focusOn(false);
+    showPreview(undefined);
+    play(false);
+  }
+  function go(p: Page) {
+    clear();
+    pageId(p.id);
+    if (innerWidth < 840) toggleLeft(false);
+    fit(p);
+  }
+  function travel(redo: boolean) {
+    const previous = base;
+    history(redo);
+    select([]);
+    const after = useEditor
+      .getState()
+      .doc.pages.find((p) => p.id === previous.id);
+    if (after && after !== previous) fit(after);
+  }
+  function add(t = "Blank page") {
+    const p = sample(t);
+    p.name = t === "Blank page" ? "Page " + (doc.pages.length + 1) : t;
+    commit({ ...doc, pages: [...doc.pages, p] });
+    go(p);
+  }
+  const delet = () => {
+    edit(remove(base, sel));
+    select([]);
+  };
+  function copy() {
+    const items = base.items.filter((n) => sel.includes(n.id));
+    if (items.length)
+      clipboard.current = {
+        ...base,
+        items,
+        links: base.links.filter(
+          (l) => sel.includes(l.from) && sel.includes(l.to),
+        ),
+      };
+  }
+  function paste() {
+    const c = clipboard.current;
+    if (!c) return;
+    const ids = new Map(c.items.map((n) => [n.id, id()]));
+    const items = c.items.map((n) => ({
+      ...n,
+      id: ids.get(n.id)!,
+      x: n.x + 32,
+      y: n.y + 32,
+      locked: false,
+    }));
+    const links = c.links.map((l) => ({
+      ...l,
+      id: id(),
+      from: ids.get(l.from)!,
+      to: ids.get(l.to)!,
+    }));
+    edit({
+      ...base,
+      items: [...base.items, ...items],
+      links: [...base.links, ...links],
+    });
+    select(items.map((n) => n.id));
+    clipboard.current = { ...c, items, links };
+  }
+  const duplicate = () => {
+    copy();
+    paste();
+  };
+  const near = (p: Pt, skip = "") =>
+    paths.find(
+      ({ l, ps }) =>
+        l.from !== skip && l.to !== skip && nearest(p, ps) < 14 / view.z,
+    )?.l;
+  function place(n: Item, on?: Link) {
+    const result = on
+      ? split(base, n, on)
+      : { ...base, items: [...base.items, n] };
+    edit(result);
+    if (on) fit(result);
+    select([n.id]);
+    choose("select");
+    if (n.kind === "text" || n.kind === "note") label(n.id);
+  }
+  const find = (p: Pt, skip = "") =>
+    [...base.items]
+      .reverse()
+      .find((n) => n.id !== skip && has(p, n, 9 / view.z));
+  function down(e: PointerEvent<SVGSVGElement>) {
+    open("");
+    if (present || preview || gesture.current || e.button === 2) return;
+    const el = e.target as Element,
+      attr = (k: string) =>
+        el.closest("[data-" + k + "]")?.getAttribute("data-" + k);
+    const node = nodes.get(attr("node") || ""),
+      side = attr("side") as Side,
+      corner = attr("corner"),
+      edge = attr("edge");
+    const start = world(e),
+      g: Gesture = { mode: "box", start, origin: point(e), ids: sel };
+    if (innerWidth < 840) {
+      toggleLeft(false);
+      toggleRight(false);
+    }
+    if (space || tool === "hand" || e.button === 1) g.mode = "pan";
+    else if (node && (side || tool === "connect")) {
+      g.mode = "wire";
+      g.node = node;
+      g.side =
+        side ||
+        [...sides].sort(
+          (a, b) => dist(start, ports(node, a)) - dist(start, ports(node, b)),
+        )[0];
+      select([node.id]);
+    } else if (tool === "pen") {
+      g.mode = "pen";
+      g.points = [start];
+      g.node = shape("pen", start);
+    } else if (Object.hasOwn(names, tool)) {
+      g.mode = "create";
+      g.node = shape(tool as Kind, start);
+    } else if (node) {
+      const ids = e.shiftKey
+        ? sel.includes(node.id)
+          ? sel.filter((i) => i !== node.id)
+          : [...sel, node.id]
+        : sel.includes(node.id)
+          ? sel
+          : [node.id];
+      select(ids);
+      g.ids = ids;
+      g.node = node;
+      g.mode = corner ? "resize" : "move";
+      g.corner = Number(corner);
+      if (node.locked || !ids.includes(node.id)) return;
+    } else if (edge) {
+      select([edge]);
+      return;
+    } else if (!e.shiftKey) {
+      select([]);
+      g.ids = [];
+    }
+    gesture.current = g;
+    svg.current!.setPointerCapture(e.pointerId);
+  }
+  function move(e: PointerEvent<SVGSVGElement>) {
+    const g = gesture.current,
+      p = world(e);
+    if (!g) {
+      over(
+        (e.target as Element)
+          .closest("[data-node]")
+          ?.getAttribute("data-node") || "",
+      );
+      return;
+    }
+    const { mode, start, origin, node: n, ids } = g;
+    if (mode === "pan") {
+      camera((v) => ({
+        ...v,
+        x: v.x + e.clientX - origin.x,
+        y: v.y + e.clientY - origin.y,
+      }));
+      g.origin = point(e);
+      return;
+    }
+    if (mode === "wire") {
+      line([ports(n!, g.side!), p]);
+      highlight(find(p, n!.id)?.id || "");
+      return;
+    }
+    if (dist(start, p) * view.z < 3 && !g.draft) return;
+    const b = box(start, p);
+    if (mode === "box") {
+      mark(b);
+      select([
+        ...new Set([
+          ...ids,
+          ...base.items.filter((n) => has(center(n), b)).map((n) => n.id),
+        ]),
+      ]);
+      return;
+    }
+    if (!n) return;
+    const round = (x: number) =>
+      snap ? Math.round(x / 10) * 10 : Math.round(x);
+    if (mode === "move") {
+      const dx = round(n.x + p.x - start.x) - n.x,
+        dy = round(n.y + p.y - start.y) - n.y;
+      g.draft = {
+        ...base,
+        items: base.items.map((i) =>
+          !i.locked && ids.includes(i.id)
+            ? { ...i, x: i.x + dx, y: i.y + dy }
+            : i,
+        ),
+      };
+      g.insert =
+        ids.length === 1 &&
+        !base.links.some((l) => l.from === n.id || l.to === n.id)
+          ? near({ x: center(n).x + dx, y: center(n).y + dy }, n.id)
+          : undefined;
+      highlight(g.insert?.id || "");
+    } else if (mode === "resize") {
+      const [x, y] = corners(n)[(g.corner! + 2) % 4],
+        q = box({ x, y }, p);
+      g.draft = {
+        ...base,
+        items: base.items.map((i) =>
+          i.id === n.id
+            ? { ...n, ...q, w: Math.max(q.w, 20), h: Math.max(q.h, 18) }
+            : i,
+        ),
+      };
+    } else if (mode === "create") {
+      g.draft = {
+        ...base,
+        items: [
+          ...base.items,
+          { ...n, ...b, w: Math.max(b.w, 24), h: Math.max(b.h, 20) },
+        ],
+      };
+    } else if (mode === "pen") {
+      const ps = g.points!;
+      ps.push(p);
+      const q = bounds(ps.map((v) => ({ ...v, w: 1, h: 1 })));
+      g.draft = {
+        ...base,
+        items: [
+          ...base.items,
+          {
+            ...n,
+            ...q,
+            weight: 3,
+            points: ps.map((v) => ({
+              x: (v.x - q.x) / q.w,
+              y: (v.y - q.y) / q.h,
+            })),
+          },
+        ],
+      };
+    }
+    setDraft(g.draft);
+  }
+  function up(e: PointerEvent<SVGSVGElement>) {
+    const g = gesture.current;
+    if (!g) return;
+    const p = world(e),
+      n = g.node;
+    if (n && g.mode === "wire") {
+      const to = find(p, n.id);
+      if (to) {
+        const end = [...sides].sort(
+          (a, b) => dist(p, ports(to, a)) - dist(p, ports(to, b)),
+        )[0];
+        const l = link(
+          n.id,
+          to.id,
+          "",
+          g.side,
+          dist(p, ports(to, end)) < 18 / view.z ? end : undefined,
+        );
+        edit({ ...base, links: [...base.links, l] });
+        select([l.id]);
+        choose("select");
+      }
+    } else if (n && g.mode === "create")
+      place(g.draft?.items.at(-1) || n, g.draft ? undefined : near(p));
+    else if (g.draft) {
+      const result = g.insert
+        ? split(
+            base,
+            g.draft.items.find((i) => i.id === n!.id)!,
+            g.insert,
+          )
+        : g.draft;
+      edit(result);
+      if (g.insert) fit(result);
+      if (g.mode === "pen") select([]);
+    }
+    reset();
+  }
+  function rename(key: string, value: string) {
+    const update = <T extends Item | Link>(i: T) =>
+      i.id === key ? { ...i, label: value } : i;
+    edit({
+      ...base,
+      items: base.items.map(update),
+      links: base.links.map(update),
+    });
+    label("");
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if ((e.target as Element).matches("input,textarea,select")) return;
+      const k = e.key.toLowerCase(),
+        ctrl = e.ctrlKey || e.metaKey;
+      if (k === "escape") {
+        clear();
+        return;
+      }
+      if (present && ["arrowleft", "arrowright"].includes(k)) {
+        const next =
+          doc.pages[doc.pages.indexOf(base) + (k === "arrowright" ? 1 : -1)];
+        if (next) pageId(next.id);
+        return;
+      }
+      if (menu || present || preview || gesture.current) return;
+      if (ctrl) {
+        if (!["z", "y", "a", "c", "v", "d", "s"].includes(k)) return;
+        e.preventDefault();
+        if (k === "z" || k === "y") {
+          travel(k === "y" || e.shiftKey);
+        }
+        if (k === "a") select(base.items.map((n) => n.id));
+        if (k === "c") copy();
+        if (k === "v") paste();
+        if (k === "d" && sel.some((i) => nodes.has(i))) duplicate();
+        if (k === "s") void save(doc, base, "json");
+        return;
+      }
+      if (k === " ") {
+        e.preventDefault();
+        hold(true);
+      }
+      if (k === "delete" || k === "backspace") delet();
+      if (k === "enter" && sel[0] && !nodes.get(sel[0])?.locked) label(sel[0]);
+      if (k === "0") fit();
+      if (k.startsWith("arrow")) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        edit({
+          ...base,
+          items: base.items.map((i) =>
+            sel.includes(i.id) && !i.locked
+              ? {
+                  ...i,
+                  x:
+                    i.x +
+                    step *
+                      (k === "arrowright" ? 1 : k === "arrowleft" ? -1 : 0),
+                  y:
+                    i.y +
+                    step * (k === "arrowdown" ? 1 : k === "arrowup" ? -1 : 0),
+                }
+              : i,
+          ),
+        });
+      }
+      const t = tools.find((t) => t[3].toLowerCase() === k);
+      if (t) choose(t[0]);
+    }
+    const release = () => hold(false);
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", release);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", release);
+      window.removeEventListener("blur", release);
+    };
+  });
+  const current =
+    nodes.get(editing) || page.links.find((l) => l.id === editing);
+  const loc =
+    current &&
+    ("kind" in current
+      ? center(current)
+      : center(bounds([nodes.get(current.from)!, nodes.get(current.to)!])));
+  const related = new Set([
+    ...sel,
+    ...page.links
+      .filter((l) => sel.includes(l.from) || sel.includes(l.to))
+      .flatMap((l) => [l.from, l.to, l.id]),
+  ]);
+  const dim = (key: string) =>
+    focus && sel.length && !related.has(key) ? 0.13 : 1;
+  const z = view.z,
+    step = 22 * z * (z < 0.35 ? 5 : 1),
+    show = !preview && !present;
+  const popup = (m: string) => open(menu === m ? "" : m);
+  const cleanup = (dir = "TB") => {
+    select([]);
+    choose("select");
+    showPreview(layout(base, dir));
+  };
+  return (
+    <main className={present ? "present" : ""}>
+      {!present && (
+        <header>
+          <div className="brand">
+            <img src="./mark.svg" />
+            <span>
+              DrawAs<b>Pro</b>
+            </span>
+          </div>
+          <button
+            className="sideToggle"
+            title="Toggle shapes"
+            onClick={() => {
+              toggleLeft(!left);
+              if (innerWidth < 840) toggleRight(false);
+            }}
+          >
+            <PanelLeft />
+          </button>
+          <div className="relative">
+            <button className="title" onClick={() => popup("file")}>
+              <span>{doc.name}</span>
+              <ChevronDown size={14} />
+            </button>
+            {menu === "file" && (
+              <div className="popup">
+                <button
+                  onClick={() => {
+                    const name = prompt("Diagram name", doc.name);
+                    if (name?.trim()) commit({ ...doc, name });
+                    open("");
+                  }}
+                >
+                  <PenLine />
+                  Rename
+                </button>
+                <button onClick={() => add()}>
+                  <FilePlus />
+                  New blank page
+                </button>
+                <button
+                  onClick={() => {
+                    open("");
+                    file.current?.click();
+                  }}
+                >
+                  <FolderOpen />
+                  Open JSON
+                </button>
+              </div>
+            )}
+          </div>
+          <input
+            hidden
+            ref={file}
+            type="file"
+            accept=".json"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              try {
+                const d = parse(await f.text());
+                commit(d);
+                go(d.pages[0]);
+              } catch {
+                alert("Invalid DrawAsPro file");
+              }
+            }}
+          />
+          <span className="saved" title="Local browser storage">
+            <CloudCheck size={17} />
+            {status}
+          </span>
+          <div className="grow" />
+          <button
+            title="Undo"
+            disabled={!past.length || !!preview}
+            onClick={() => {
+              travel(false);
+            }}
+          >
+            <Undo2 />
+          </button>
+          <button
+            title="Redo"
+            disabled={!future.length || !!preview}
+            onClick={() => {
+              travel(true);
+            }}
+          >
+            <Redo2 />
+          </button>
+          <i className="divider" />
+          <button
+            className="magic"
+            title="Magic cleanup"
+            disabled={!base.items.length}
+            onClick={() => {
+              if (innerWidth < 840) {
+                toggleLeft(false);
+                toggleRight(false);
+              }
+              cleanup();
+            }}
+          >
+            <Sparkles />
+            <span>Magic cleanup</span>
+          </button>
+          <button
+            className="outline"
+            title="Present"
+            onClick={() => {
+              clear();
+              play(true);
+            }}
+          >
+            <Play size={16} />
+            <span>Present</span>
+          </button>
+          <div className="relative">
+            <button
+              className="primary"
+              title="Export"
+              disabled={!!preview}
+              onClick={() => popup("export")}
+            >
+              <Download />
+              <span>Export</span>
+              <ChevronDown size={14} />
+            </button>
+            {menu === "export" && (
+              <div className="popup end">
+                {["svg", "png", "pdf", "json"].map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => {
+                      open("");
+                      save(doc, base, t).catch(() =>
+                        alert("Export failed. Try SVG or JSON."),
+                      );
+                    }}
+                  >
+                    {t.toUpperCase()}
+                    {t === "json" ? " · Editable file" : ""}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            className="sideToggle"
+            title="Toggle design"
+            onClick={() => {
+              toggleRight(!right);
+              if (innerWidth < 840) toggleLeft(false);
+            }}
+          >
+            <PanelRight />
+          </button>
+        </header>
+      )}
+      <div className="workspace">
+        {left && !present && (
+          <div inert={!!preview}>
+            <Library
+              p={page}
+              sel={sel}
+              select={select}
+              tool={tool}
+              choose={(k) => {
+                choose(k);
+                if (innerWidth < 840) toggleLeft(false);
+              }}
+              templates={() => open("templates")}
+              lock={(n) =>
+                edit({
+                  ...base,
+                  items: base.items.map((i) =>
+                    i === n ? { ...i, locked: !i.locked } : i,
+                  ),
+                })
+              }
+            />
+          </div>
+        )}
+        <section className="stage">
+          <svg
+            className="board"
+            ref={svg}
+            style={{
+              backgroundImage:
+                grid && !present
+                  ? "radial-gradient(circle,#cfd4e3 1px, transparent 1.15px)"
+                  : "none",
+              backgroundSize: step + "px " + step + "px",
+              backgroundPosition:
+                view.x - step / 2 + "px " + (view.y - step / 2) + "px",
+              cursor:
+                space || tool === "hand"
+                  ? "grab"
+                  : tool === "select"
+                    ? "default"
+                    : "crosshair",
+            }}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={reset}
+            onPointerLeave={() => over("")}
+            onDoubleClick={(e) => {
+              if (!show || tool !== "select") return;
+              const p = world(e),
+                n = find(p);
+              if (n?.locked) return;
+              const key =
+                n?.id ||
+                (e.target as Element)
+                  .closest("[data-edge]")
+                  ?.getAttribute("data-edge") ||
+                near(p)?.id;
+              if (key) {
+                select([key]);
+                label(key);
+              } else place(shape("text", p));
+            }}
+            onDragOver={(e) => {
+              if (!show) return;
+              e.preventDefault();
+              highlight(near(world(e))?.id || "");
+            }}
+            onDragLeave={() => highlight("")}
+            onDrop={(e) => {
+              e.preventDefault();
+              highlight("");
+              const k = e.dataTransfer.getData("application/draw") as Kind;
+              if (show && Object.hasOwn(names, k))
+                place(shape(k, world(e)), near(world(e)));
+            }}
+            onWheel={(e) => {
+              const b = e.currentTarget.getBoundingClientRect();
+              zoom(Math.exp(-e.deltaY * 0.0015), {
+                x: e.clientX - b.left,
+                y: e.clientY - b.top,
+              });
+            }}
+          >
+            <g
+              transform={
+                "translate(" + view.x + " " + view.y + ") scale(" + z + ")"
+              }
+            >
+              <g id="art">
+                {paths.map(({ l, ps }) => (
+                  <g key={l.id} opacity={dim(l.id)}>
+                    <Edge l={l} ps={ps} />
+                  </g>
+                ))}
+                {page.items.map((n) => (
+                  <g key={n.id} opacity={dim(n.id)}>
+                    <NodeArt n={n} />
+                  </g>
+                ))}
+              </g>
+              {show && (
+                <>
+                  {paths
+                    .filter(({ l }) => sel.includes(l.id) || hot === l.id)
+                    .map(({ l, ps }) => (
+                      <Edge key={l.id} l={l} ps={ps} active />
+                    ))}
+                  {page.items
+                    .filter(
+                      (n) =>
+                        sel.includes(n.id) || hover === n.id || hot === n.id,
+                    )
+                    .map((n) => (
+                      <g
+                        key={n.id}
+                        data-node={n.id}
+                        stroke="#7047ff"
+                        strokeWidth={1.6 / z}
+                        fill="white"
+                      >
+                        {(sel.includes(n.id) || hot === n.id) && (
+                          <rect
+                            x={n.x - 4 / z}
+                            y={n.y - 4 / z}
+                            width={n.w + 8 / z}
+                            height={n.h + 8 / z}
+                            fill="none"
+                            pointerEvents="none"
+                          />
+                        )}
+                        {!n.locked &&
+                          sel.includes(n.id) &&
+                          corners(n).map(([x, y], j) => (
+                            <rect
+                              key={j}
+                              x={x + (x === n.x ? -8 : 0) / z}
+                              y={y + (y === n.y ? -8 : 0) / z}
+                              rx={1 / z}
+                              width={8 / z}
+                              height={8 / z}
+                              data-corner={String(j)}
+                              cursor={j % 2 ? "nesw-resize" : "nwse-resize"}
+                            />
+                          ))}
+                        {tool === "select" || tool === "connect"
+                          ? sides.map((s) => {
+                              const q = ports(n, s);
+                              return (
+                                <circle
+                                  key={s}
+                                  cx={q.x}
+                                  cy={q.y}
+                                  r={4.5 / z}
+                                  cursor="crosshair"
+                                  data-side={s}
+                                />
+                              );
+                            })
+                          : null}
+                      </g>
+                    ))}
+                  {wire && (
+                    <path
+                      d={curve(wire)}
+                      stroke="#7144ff"
+                      strokeDasharray="6 4"
+                      strokeWidth="2"
+                    />
+                  )}
+                  {marquee && (
+                    <rect
+                      x={marquee.x}
+                      y={marquee.y}
+                      width={marquee.w}
+                      height={marquee.h}
+                      fill="#754aff15"
+                      stroke="#7347ff"
+                    />
+                  )}
+                </>
+              )}
+            </g>
+          </svg>
+          {current && loc && (
+            <textarea
+              key={current.id}
+              autoFocus
+              onFocus={(e) => e.target.select()}
+              defaultValue={current.label}
+              style={{ left: view.x + loc.x * z, top: view.y + loc.y * z }}
+              onBlur={(e) => {
+                if (editing) rename(current.id, e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+                if (e.key === "Escape") label("");
+              }}
+            />
+          )}
+          {present ? (
+            <button className="exit outline" onClick={() => play(false)}>
+              <X />
+              Exit
+            </button>
+          ) : preview ? (
+            <div className="dock">
+              <span>Preview</span>
+              <button onClick={() => cleanup()}>↓</button>
+              <button onClick={() => cleanup("LR")}>→</button>
+              <button onClick={() => showPreview(undefined)}>Cancel</button>
+              <button
+                className="active"
+                onClick={() => {
+                  edit(preview);
+                  showPreview(undefined);
+                }}
+              >
+                <Check />
+                Apply
+              </button>
+            </div>
+          ) : (
+            <>
+              {tool !== "select" && tool !== "hand" && (
+                <div className="hint">
+                  {tool === "connect"
+                    ? "Drag between two shapes"
+                    : tool === "pen"
+                      ? "Draw freely"
+                      : names[tool as Kind] + " · Click or drag to draw"}
+                  <button onClick={() => choose("select")}>
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+              <div className="dock">
+                {tools.map(([k, Icon, title, key], i) => (
+                  <button
+                    key={k}
+                    className={
+                      (tool === k ? "active " : "") +
+                      ([2, 5].includes(i) ? "separate" : "")
+                    }
+                    title={title + " (" + key + ")"}
+                    onClick={() => choose(k)}
+                  >
+                    <Icon fill={k === "select" ? "currentColor" : "none"} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+        {right && !present && (
+          <div inert={!!preview}>
+            <Inspector
+              key={sel.join()}
+              p={base}
+              sel={sel}
+              edit={edit}
+              grid={grid}
+              snap={snap}
+              toggleGrid={() => dots(!grid)}
+              toggleSnap={() => snapping(!snap)}
+              duplicate={duplicate}
+              remove={delet}
+              focus={focus}
+              toggleFocus={() => focusOn(!focus)}
+            />
+          </div>
+        )}
+      </div>
+      {!present && (
+        <footer inert={!!preview}>
+          <div className="pages">
+            {doc.pages.map((p) => (
+              <button
+                key={p.id}
+                className={p === base ? "on" : ""}
+                onClick={() => go(p)}
+                onDoubleClick={() => {
+                  const name = prompt("Page name", p.name);
+                  if (name) edit({ ...p, name });
+                }}
+              >
+                <File size={15} />
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <button title="Add page" onClick={() => add()}>
+            <Plus />
+          </button>
+          <div className="grow" />
+          <span className="stats">
+            {page.items.length} shapes · {page.links.length} connectors
+          </span>
+          <button title="Keyboard shortcuts" onClick={() => open("help")}>
+            <Keyboard />
+          </button>
+          <i className="divider" />
+          <button title="Zoom out" onClick={() => zoom(0.8)}>
+            <Minus />
+          </button>
+          <button onClick={() => zoom(1 / z)}>{Math.round(z * 100)}%</button>
+          <button title="Zoom in" onClick={() => zoom(1.25)}>
+            <Plus />
+          </button>
+          <button title="Fit to view" onClick={() => fit()}>
+            <Maximize />
+          </button>
+        </footer>
+      )}
+      {["help", "templates"].includes(menu) && (
+        <div className="veil" onClick={() => open("")}>
+          <article onClick={(e) => e.stopPropagation()}>
+            <div className="row">
+              <h2>
+                {menu === "help" ? "Keyboard shortcuts" : "Start a new page"}
+              </h2>
+              <button onClick={() => open("")}>
+                <X />
+              </button>
+            </div>
+            {menu === "help"
+              ? [
+                  ["Pan", "Space + drag"],
+                  ["Select multiple", "Shift + click"],
+                  ["Fit diagram", "0"],
+                  ["Edit label", "Enter"],
+                  ["Duplicate", "Ctrl D"],
+                  ["Undo / redo", "Ctrl Z / Ctrl Y"],
+                  ["Save JSON", "Ctrl S"],
+                  ["Cancel", "Esc"],
+                  ...tools.map((t) => [t[2], t[3]]),
+                ].map(([a, b]) => (
+                  <div key={b} className="row">
+                    {a}
+                    <kbd>{b}</kbd>
+                  </div>
+                ))
+              : templates.map((t, i) => {
+                  const Icon = [File, Workflow, Network, Server, BrainCircuit][
+                    i
+                  ];
+                  return (
+                    <button key={t} onClick={() => add(t)}>
+                      <Icon />
+                      {t}
+                    </button>
+                  );
+                })}
+          </article>
+        </div>
+      )}
+    </main>
+  );
+}
+restore().then(() =>
+  createRoot(document.getElementById("root")!).render(<App />),
+);
