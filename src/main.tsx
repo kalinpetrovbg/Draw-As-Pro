@@ -27,8 +27,10 @@ import {
   Minus,
   Maximize,
   Keyboard,
-  PanelLeft,
-  PanelRight,
+  Layers,
+  Shapes,
+  LayoutTemplate,
+  Settings2,
   X,
   FilePlus,
   FolderOpen,
@@ -132,14 +134,7 @@ const has = (p: Pt, b: Box, d = 0) =>
   p.y <= b.y + b.h + d;
 function App() {
   const { doc, commit, history, edit, past, future, status } = useEditor();
-  useEffect(() => {
-    const resize = () => {
-      toggleLeft(innerWidth >= 840);
-      toggleRight(innerWidth >= 1050);
-    };
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
+
   const [pid, pageId] = useState(doc.pages[0].id),
     base = doc.pages.find((p) => p.id === pid) || doc.pages[0];
   const [draft, setDraft] = useState<Page>(),
@@ -154,9 +149,7 @@ function App() {
     [focus, focusOn] = useState(false),
     [grid, dots] = useState(true),
     [snap, snapping] = useState(false);
-  const [left, toggleLeft] = useState(innerWidth >= 840),
-    [right, toggleRight] = useState(innerWidth >= 1050),
-    [present, play] = useState(false);
+  const [present, play] = useState(false);
   const [view, camera] = useState({ x: 0, y: 0, z: 1 }),
     [marquee, mark] = useState<Box>(),
     [wire, line] = useState<Pt[]>(),
@@ -222,14 +215,14 @@ function App() {
     const z = Math.max(
       0.02,
       Math.min(
-        present ? 1.6 : 1,
-        (width - 64) / b.w,
-        (height - (present ? 85 : 130)) / b.h,
+        present ? 1.6 : 1.12,
+        (width - (present ? 64 : width > 900 ? 192 : 44)) / b.w,
+        (height - (present ? 110 : width <= 900 ? 306 : 208)) / b.h,
       ),
     );
     camera({
       x: width / 2 - c.x * z,
-      y: height / 2 - c.y * z - (present ? 0 : 32),
+      y: height / 2 - c.y * z + (present ? 0 : width <= 900 ? -38 : 0),
       z,
     });
   }
@@ -239,10 +232,11 @@ function App() {
       camera(saved);
       cameras.current.delete(base.id);
     } else fit();
-    const resize = () => fit();
+    const resize = () =>
+      fit(useEditor.getState().doc.pages.find((q) => q.id === base.id) || base);
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
-  }, [base.id, preview, left, right, present]);
+  }, [base.id, preview, present]);
   function zoom(factor: number, at?: Pt) {
     const b = svg.current!.getBoundingClientRect(),
       x = at?.x ?? b.width / 2,
@@ -276,7 +270,7 @@ function App() {
     if (!present && !preview) cameras.current.set(base.id, view);
     clear();
     pageId(p.id);
-    if (innerWidth < 840) toggleLeft(false);
+
     fit(p);
   }
   function travel(redo: boolean) {
@@ -371,10 +365,6 @@ function App() {
       edge = attr("edge");
     const start = world(e),
       g: Gesture = { mode: "box", start, origin: point(e), ids: sel };
-    if (innerWidth < 840) {
-      toggleLeft(false);
-      toggleRight(false);
-    }
     if (pin && edgeSelected) {
       if (!node) updateEdge([...(edgeSelected.via || []), start]);
       return;
@@ -572,6 +562,10 @@ function App() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (e.key === "Escape" && menu) {
+        open("");
+        return;
+      }
       if ((e.target as Element).matches("input,textarea,select")) return;
       const k = e.key.toLowerCase(),
         ctrl = e.ctrlKey || e.metaKey;
@@ -596,7 +590,13 @@ function App() {
         if (next) pageId(next.id);
         return;
       }
-      if (menu || present || preview || gesture.current) return;
+      if (present || preview || gesture.current) return;
+      if (menu && menu !== "design" && menu !== "canvas") return;
+      if (menu && k !== " ") open("");
+      if (!ctrl && ["s", "l", ","].includes(k)) {
+        open(k === "s" ? "shapes" : k === "l" ? "layers" : "canvas");
+        return;
+      }
       if (k === "f" && sel.length && !ctrl) focusOn(!focus);
       if (k === "enter" && ctrl && single) {
         enter(single);
@@ -696,183 +696,184 @@ function App() {
     <main className={present ? "present" : ""}>
       {!present && (
         <header>
-          <div className="brand">
-            <img src="./mark.svg" />
-            <span>
-              DrawAs<b>Pro</b>
-            </span>
-          </div>
-          <button
-            className="sideToggle"
-            title="Toggle shapes"
-            onClick={() => {
-              toggleLeft(!left);
-              if (innerWidth < 840) toggleRight(false);
-            }}
-          >
-            <PanelLeft />
-          </button>
-          <div className="relative">
-            <button className="title" onClick={() => popup("file")}>
-              <span>{doc.name}</span>
-              <ChevronDown size={14} />
-            </button>
-            {menu === "file" && (
-              <div className="popup">
-                <button
-                  onClick={() => {
-                    const name = prompt("Diagram name", doc.name);
-                    if (name?.trim()) commit({ ...doc, name });
-                    open("");
-                  }}
-                >
-                  <PenLine />
-                  Rename
-                </button>
-                <button onClick={() => add()}>
-                  <FilePlus />
-                  New blank page
-                </button>
-                <button
-                  onClick={() => {
-                    open("");
-                    file.current?.click();
-                  }}
-                >
-                  <FolderOpen />
-                  Open JSON
-                </button>
-              </div>
-            )}
-          </div>
-          <input
-            hidden
-            ref={file}
-            type="file"
-            accept=".json"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (!f) return;
-              try {
-                const d = parse(await f.text());
-                commit(d);
-                go(d.pages[0]);
-              } catch {
-                alert("Invalid DrawAsPro file");
-              }
-            }}
-          />
-          <span className="saved" title="Local browser storage">
-            <CloudCheck size={17} />
-            {status}
-          </span>
-          <div className="grow" />
-          <button
-            title="Visual history"
-            disabled={!!preview}
-            onClick={() => open("history")}
-          >
-            <History />
-          </button>
-          <button
-            title="Undo"
-            disabled={!past.length || !!preview}
-            onClick={() => {
-              travel(false);
-            }}
-          >
-            <Undo2 />
-          </button>
-          <button
-            title="Redo"
-            disabled={!future.length || !!preview}
-            onClick={() => {
-              travel(true);
-            }}
-          >
-            <Redo2 />
-          </button>
-          <i className="divider" />
-          <button
-            className="magic"
-            title="Magic cleanup"
-            disabled={!base.items.length}
-            onClick={() => {
-              if (innerWidth < 840) {
-                toggleLeft(false);
-                toggleRight(false);
-              }
-              cleanup();
-            }}
-          >
-            <Sparkles />
-            <span>Magic cleanup</span>
-          </button>
-          <button
-            className="outline"
-            title="Present"
-            onClick={() => {
-              clear();
-              play(true);
-            }}
-          >
-            <Play size={16} />
-            <span>Present</span>
-          </button>
-          <div className="relative">
-            <button
-              className="primary"
-              title="Export"
-              disabled={!!preview}
-              onClick={() => popup("export")}
-            >
-              <Download />
-              <span>Export</span>
-              <ChevronDown size={14} />
-            </button>
-            {menu === "export" && (
-              <div className="popup end">
-                {["svg", "png", "pdf", "json"].map((t) => (
+          <div className="island document">
+            <div className="brand">
+              <img src="./mark.svg" />
+              <span>
+                DrawAs<b>Pro</b>
+              </span>
+            </div>
+
+            <div className="relative">
+              <button
+                className="title"
+                onClick={() => popup("file")}
+                title="Document menu"
+              >
+                <span>{doc.name}</span>
+                <ChevronDown size={14} />
+              </button>
+              {menu === "file" && (
+                <div className="popup">
                   <button
-                    key={t}
                     onClick={() => {
+                      const name = prompt("Diagram name", doc.name);
+                      if (name?.trim()) commit({ ...doc, name });
                       open("");
-                      save(doc, base, t).catch(() =>
-                        alert("Export failed. Try SVG or JSON."),
-                      );
                     }}
                   >
-                    {t.toUpperCase()}
-                    {t === "json" ? " · Editable file" : ""}
+                    <PenLine />
+                    Rename
                   </button>
-                ))}
-              </div>
-            )}
+                  <button onClick={() => add()}>
+                    <FilePlus />
+                    New blank page
+                  </button>
+                  <button
+                    onClick={() => {
+                      open("");
+                      file.current?.click();
+                    }}
+                  >
+                    <FolderOpen />
+                    Open JSON
+                  </button>
+                </div>
+              )}
+            </div>
+            <input
+              hidden
+              ref={file}
+              type="file"
+              accept=".json"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                try {
+                  const d = parse(await f.text());
+                  commit(d);
+                  go(d.pages[0]);
+                } catch {
+                  alert("Invalid DrawAsPro file");
+                }
+              }}
+            />
+            <span className="saved" title="Local browser storage">
+              <CloudCheck size={17} />
+              {status}
+            </span>
           </div>
-          <button
-            className="sideToggle"
-            title="Toggle design"
-            onClick={() => {
-              toggleRight(!right);
-              if (innerWidth < 840) toggleLeft(false);
-            }}
-          >
-            <PanelRight />
-          </button>
+          <div className="island actions">
+            <button
+              title="Visual history"
+              disabled={!!preview}
+              onClick={() => open("history")}
+            >
+              <History />
+            </button>
+            <button
+              title="Undo"
+              disabled={!past.length || !!preview}
+              onClick={() => {
+                travel(false);
+              }}
+            >
+              <Undo2 />
+            </button>
+            <button
+              title="Redo"
+              disabled={!future.length || !!preview}
+              onClick={() => {
+                travel(true);
+              }}
+            >
+              <Redo2 />
+            </button>
+            <i className="divider" />
+            <button
+              className="magic"
+              title="Magic cleanup"
+              disabled={!base.items.length}
+              onClick={() => {
+                open("");
+                cleanup();
+              }}
+            >
+              <Sparkles />
+              <span>Magic cleanup</span>
+            </button>
+            <button
+              className="outline"
+              title="Present"
+              onClick={() => {
+                clear();
+                play(true);
+              }}
+            >
+              <Play size={16} />
+              <span>Present</span>
+            </button>
+            <div className="relative">
+              <button
+                className="primary"
+                title="Export"
+                disabled={!!preview}
+                onClick={() => popup("export")}
+              >
+                <Download />
+                <span>Export</span>
+                <ChevronDown size={14} />
+              </button>
+              {menu === "export" && (
+                <div className="popup end">
+                  {["svg", "png", "pdf", "json"].map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => {
+                        open("");
+                        save(doc, base, t).catch(() =>
+                          alert("Export failed. Try SVG or JSON."),
+                        );
+                      }}
+                    >
+                      {t.toUpperCase()}
+                      {t === "json" ? " · Editable file" : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </header>
       )}
       <div className="workspace">
-        {left && !present && (
+        {show && ["shapes", "layers"].includes(menu) && (
           <div inert={!!preview}>
             <Library
+              layers={menu === "layers"}
+              close={() => open("")}
               p={page}
               sel={sel}
-              select={select}
+              select={(ids) => {
+                select(ids);
+                choose("select");
+                open("");
+                const n = nodes.get(ids[0]);
+                if (n) {
+                  const c = center(n),
+                    b = svg.current!.getBoundingClientRect();
+                  camera({
+                    ...view,
+                    x: b.width / 2 - c.x * view.z,
+                    y: b.height / 2 - c.y * view.z,
+                  });
+                }
+              }}
               tool={tool}
               choose={(k) => {
                 choose(k);
-                if (innerWidth < 840) toggleLeft(false);
+                open("");
               }}
               templates={() => open("templates")}
               lock={(n) =>
@@ -893,7 +894,7 @@ function App() {
             style={{
               backgroundImage:
                 grid && !present
-                  ? "radial-gradient(circle,#cfd4e3 1px, transparent 1.15px)"
+                  ? "radial-gradient(circle,#cfd2e0 1px, transparent 1.15px)"
                   : "none",
               backgroundSize: step + "px " + step + "px",
               backgroundPosition:
@@ -906,6 +907,15 @@ function App() {
                     : "crosshair",
             }}
             onPointerDown={down}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              if (!show) return;
+              const n = find(world(e)),
+                l = near(world(e));
+              choose("select");
+              select(n ? [n.id] : l ? [l.id] : []);
+              open(n || l ? "design" : "canvas");
+            }}
             onPointerMove={move}
             onPointerUp={up}
             onPointerCancel={reset}
@@ -935,6 +945,7 @@ function App() {
             onDrop={(e) => {
               e.preventDefault();
               highlight("");
+              open("");
               const k = e.dataTransfer.getData("application/draw") as Kind;
               if (show && Object.hasOwn(names, k))
                 place(shape(k, world(e)), near(world(e)));
@@ -1092,7 +1103,7 @@ function App() {
           )}
           {show &&
             tool === "select" &&
-            (trail.length > 1 || single || edgeSelected || focus) && (
+            (trail.length > 1 || edgeSelected || focus) && (
               <div className="crumbs">
                 {trail.length > 1 &&
                   trail.map((q, i) => (
@@ -1105,15 +1116,6 @@ function App() {
                       {q.name}
                     </button>
                   ))}
-                {single && (!single.locked || single.child) && (
-                  <button
-                    title="Nested diagram (Ctrl+Enter)"
-                    onClick={() => enter(single)}
-                  >
-                    <FolderTree />
-                    {single.child ? "Open inside" : "Nest diagram"}
-                  </button>
-                )}
                 {edgeSelected && (
                   <>
                     <button
@@ -1215,7 +1217,14 @@ function App() {
                   </button>
                 </div>
               )}
-              <div className="dock">
+              <div className="dock rail">
+                <button
+                  className={"insert " + (menu === "shapes" ? "active" : "")}
+                  title="Insert shape (S)"
+                  onClick={() => popup("shapes")}
+                >
+                  <Shapes />
+                </button>
                 {tools.map(([k, Icon, title, key], i) => (
                   <button
                     key={k}
@@ -1224,18 +1233,34 @@ function App() {
                       ([2, 5].includes(i) ? "separate" : "")
                     }
                     title={title + " (" + key + ")"}
-                    onClick={() => choose(k)}
+                    onClick={() => {
+                      open("");
+                      choose(k);
+                    }}
                   >
                     <Icon fill={k === "select" ? "currentColor" : "none"} />
                   </button>
                 ))}
+                <button
+                  title="Templates"
+                  className="separate"
+                  onClick={() => open("templates")}
+                >
+                  <LayoutTemplate />
+                </button>
               </div>
             </>
           )}
         </section>
-        {right && !present && (
+        {show && (tool === "select" || menu === "canvas") && (
           <div inert={!!preview}>
             <Inspector
+              opposite={
+                !!single && view.x + center(single).x * view.z > innerWidth / 2
+              }
+              mode={menu}
+              popup={popup}
+              enter={enter}
               key={sel.join()}
               p={base}
               sel={sel}
@@ -1244,60 +1269,101 @@ function App() {
               snap={snap}
               toggleGrid={() => dots(!grid)}
               toggleSnap={() => snapping(!snap)}
-              duplicate={duplicate}
-              remove={delet}
+              duplicate={() => {
+                duplicate();
+                open("");
+              }}
+              remove={() => {
+                delet();
+                open("");
+              }}
               focus={focus}
-              toggleFocus={() => focusOn(!focus)}
+              toggleFocus={() => {
+                focusOn(!focus);
+                open("");
+              }}
             />
           </div>
         )}
       </div>
       {!present && (
         <footer inert={!!preview}>
-          <div className="pages">
-            {doc.pages
-              .filter(
-                (p) =>
-                  !doc.pages.some((parent) =>
-                    parent.items.some((n) => n.child === p.id),
-                  ),
-              )
-              .map((p) => (
+          <div className="island folio">
+            <button
+              title="Layers (L)"
+              className={menu === "layers" ? "on" : ""}
+              onClick={() => popup("layers")}
+            >
+              <Layers />
+            </button>
+            <i className="divider" />
+            <button
+              className="pageName"
+              title="Pages"
+              onClick={() => popup("pages")}
+            >
+              <File />
+              <span>{base.name}</span>
+              <ChevronDown />
+            </button>
+            {menu === "pages" && (
+              <div className="pages popup">
+                {doc.pages
+                  .filter(
+                    (p) =>
+                      !doc.pages.some((parent) =>
+                        parent.items.some((n) => n.child === p.id),
+                      ),
+                  )
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      className={p === base ? "on" : ""}
+                      onClick={() => go(p)}
+                      onDoubleClick={() => {
+                        const name = prompt("Page name", p.name);
+                        if (name) edit({ ...p, name });
+                      }}
+                    >
+                      <File size={15} />
+                      {p.name}
+                    </button>
+                  ))}
                 <button
-                  key={p.id}
-                  className={p === base ? "on" : ""}
-                  onClick={() => go(p)}
-                  onDoubleClick={() => {
-                    const name = prompt("Page name", p.name);
-                    if (name) edit({ ...p, name });
+                  onClick={() => {
+                    const name = prompt("Page name", base.name);
+                    if (name) edit({ ...base, name });
+                    open("");
                   }}
                 >
-                  <File size={15} />
-                  {p.name}
+                  <PenLine />
+                  Rename current page
                 </button>
-              ))}
+              </div>
+            )}
+            <button title="Add page" onClick={() => add()}>
+              <Plus />
+            </button>
           </div>
-          <button title="Add page" onClick={() => add()}>
-            <Plus />
-          </button>
-          <div className="grow" />
-          <span className="stats">
-            {page.items.length} shapes · {page.links.length} connectors
-          </span>
-          <button title="Keyboard shortcuts" onClick={() => open("help")}>
-            <Keyboard />
-          </button>
-          <i className="divider" />
-          <button title="Zoom out" onClick={() => zoom(0.8)}>
-            <Minus />
-          </button>
-          <button onClick={() => zoom(1 / z)}>{Math.round(z * 100)}%</button>
-          <button title="Zoom in" onClick={() => zoom(1.25)}>
-            <Plus />
-          </button>
-          <button title="Fit to view" onClick={() => fit()}>
-            <Maximize />
-          </button>
+          <div className="island zoom">
+            <button title="Canvas settings" onClick={() => popup("canvas")}>
+              <Settings2 />
+            </button>
+            <button title="Keyboard shortcuts" onClick={() => open("help")}>
+              <Keyboard />
+            </button>
+            <i className="divider" />
+            <button title="Zoom out" onClick={() => zoom(0.8)}>
+              <Minus />
+            </button>
+            <button onClick={() => zoom(1 / z)}>{Math.round(z * 100)}%</button>
+            <button title="Zoom in" onClick={() => zoom(1.25)}>
+              <Plus />
+            </button>
+            <button title="Fit to view" onClick={() => fit()}>
+              <Maximize />
+            </button>
+          </div>
         </footer>
       )}
       {["help", "templates"].includes(menu) && (
@@ -1321,6 +1387,8 @@ function App() {
                   ["Parent diagram", "Alt Backspace"],
                   ["Focus neighbors", "F"],
                   ["Present steps", "↑ / ↓"],
+                  ["Shapes / layers", "S / L"],
+                  ["Canvas settings", ","],
                   ["Duplicate", "Ctrl D"],
                   ["Undo / redo", "Ctrl Z / Ctrl Y"],
                   ["Save JSON", "Ctrl S"],

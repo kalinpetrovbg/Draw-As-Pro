@@ -1,6 +1,6 @@
 # DrawAsPro
 
-A browser-based SVG diagram editor. Start with the editable checkout flow, use **Templates** to add an example, or click **+** beside the page tabs to draw on a blank page.
+[Open DrawAsPro](https://kalinpetrovbg.github.io/Draw-As-Pro/) to edit SVG diagrams in the browser. Start with the editable checkout flow, use **Templates** to add an example, or click **+** beside the page name to draw on a blank page.
 
 ## Run locally
 
@@ -15,9 +15,9 @@ Open the localhost address Vite prints. To run tests and produce a static build,
 
 ## Try it
 
-1. Drag a shape from the library onto an arrow. **Smart Insert** creates two links and makes room for the new step. Delete a single step with one incoming and one outgoing link to reconnect its neighbors.
+1. Press **S** or click the shapes icon to open the searchable library. Drag a shape onto an arrow. **Smart Insert** creates two links and makes room for the new step. Delete a single step with one incoming and one outgoing link to reconnect its neighbors.
 2. Double-click a shape or connector to edit its label. Drag from a circular handle to connect two shapes. Use the corner handles to resize.
-3. Select several shapes with Shift or drag a selection box. Change colors and typography under **Design**, change shape type using its dropdown, and lock or reorder objects in the sidebar.
+3. Select several shapes with Shift or drag a selection box. Use the floating color strip for quick edits. Right-click a shape or use the sliders on the strip for **Style**, **Layout**, and **Text**. Use **L** to find and lock layers. Right-click empty space or press the comma key for canvas settings.
 4. Choose **Magic cleanup** to preview a vertical or horizontal layout. Apply it or cancel. Use the eye button to focus on immediate neighbors.
 5. Present with the play button. Use the left and right arrow keys to change pages and Escape to exit.
 
@@ -35,7 +35,7 @@ SVG, PNG and PDF export the current page. PDF contains a raster image. JSON cont
 | --- | --- |
 | Smart Insert | Drop a shape on a link. Deleting a single intermediate step reconnects its neighbors. |
 | Magic Cleanup | Preview a top-down or left-to-right layout. Applying a layout resets manual routing. |
-| Shape Morph | Choose a new type in Design. The shape keeps its ID and connections. |
+| Shape Morph | Choose a new type in Properties. The shape keeps its ID and connections. |
 | Focus Mode | Select a shape and press F to dim unrelated objects. Press F again to exit. |
 | Guided Presentation | Click Present. Step through shapes with Down and Up. Left and Right switch pages. |
 | Infinite Nesting | Select a shape and press Ctrl/Cmd-Enter. Return via breadcrumbs or Alt-Backspace. Removing the host leaves its child accessible as a separate page. |
