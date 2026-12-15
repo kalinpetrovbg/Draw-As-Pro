@@ -201,7 +201,7 @@ function FlowMarkers({
             />
             <animate
               attributeName="opacity"
-              values="0;0.65;0.65;0"
+              values="0;0.5;0.5;0"
               keyTimes="0;0.14;0.8;1"
               dur={dur}
               begin={begin}
@@ -209,7 +209,7 @@ function FlowMarkers({
             />
             <g
               transform={
-                "scale(" + 0.8 * Math.min(1.8, Math.max(1, weight / 5)) + ")"
+                "scale(" + 0.64 * Math.min(1.8, Math.max(1, weight / 5)) + ")"
               }
             >
               <path
