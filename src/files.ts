@@ -112,6 +112,7 @@ export async function save(d: Doc, p: Page, format: string) {
       name,
     );
   const art = document.querySelector("#art")!.cloneNode(true) as SVGGElement;
+  art.querySelectorAll("[data-flow]").forEach((n) => n.remove());
   art
     .querySelectorAll("[opacity]")
     .forEach((n) => n.removeAttribute("opacity"));

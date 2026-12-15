@@ -174,19 +174,84 @@ export function NodeArt({ n }: { n: Item }) {
     </g>
   );
 }
+function FlowMarkers({
+  path,
+  length,
+  weight,
+}: {
+  path: string;
+  length: number;
+  weight: number;
+}) {
+  const count = Math.min(12, Math.ceil(length / 155));
+  const duration = Math.max(1.05, length / 94);
+  const dur = duration + "s";
+  return (
+    <g data-flow="" pointerEvents="none">
+      {Array.from({ length: count }, (_, i) => {
+        const begin = -((duration * i) / count) + "s";
+        return (
+          <g key={i}>
+            <animateMotion
+              path={path}
+              rotate="auto"
+              dur={dur}
+              begin={begin}
+              repeatCount="indefinite"
+            />
+            <animate
+              attributeName="opacity"
+              values="0;1;1;0"
+              keyTimes="0;0.14;0.8;1"
+              dur={dur}
+              begin={begin}
+              repeatCount="indefinite"
+            />
+            <g
+              transform={
+                "scale(" + Math.min(1.8, Math.max(1, weight / 5)) + ")"
+              }
+            >
+              <path
+                d="M-5 -6 L5 0 L-5 6"
+                fill="none"
+                stroke="white"
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M-5 -6 L5 0 L-5 6"
+                fill="none"
+                stroke="#6745ed"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
 export function Edge({
   l,
   ps,
   active,
+  flow = false,
 }: {
   l: Link;
   ps: Pt[];
   active?: boolean;
+  flow?: boolean;
 }) {
   const last = ps.at(-1)!,
     prev = ps.at(-2);
   if (!prev) return null;
-  const { a, b } = segments(ps).sort((a, b) => b.length - a.length)[0],
+  const path = curve(ps),
+    parts = segments(ps);
+  const { a, b } = parts.sort((a, b) => b.length - a.length)[0],
     p = lerp(a, b, 0.5);
   const stroke = active ? "#7047ff" : l.stroke,
     w = l.label.length * 8 + 20,
@@ -198,14 +263,27 @@ export function Edge({
           : ["#eff0fa", "#454562"];
   return (
     <g data-edge={l.id}>
-      <path d={curve(ps)} fill="none" stroke="transparent" strokeWidth="16" />
       <path
-        d={curve(ps)}
+        d={path}
+        fill="none"
+        stroke="transparent"
+        strokeWidth="16"
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d={path}
         fill="none"
         stroke={stroke}
-        strokeWidth={active ? 4 : l.weight}
+        strokeWidth={active ? Math.max(4, l.weight + 1) : l.weight}
         strokeDasharray={l.dash ? "6 5" : undefined}
       />
+      {flow && l.arrow && l.weight > 0 && (
+        <FlowMarkers
+          path={path}
+          length={parts.reduce((sum, s) => sum + s.length, 0)}
+          weight={l.weight}
+        />
+      )}
       {l.arrow && (
         <path
           d="M0 0L-10 -5L-10 5Z"

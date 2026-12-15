@@ -162,7 +162,7 @@ export const link = (
   start,
   end,
   stroke: "#77829b",
-  weight: 2,
+  weight: 3,
   arrow: true,
   dash: false,
 });

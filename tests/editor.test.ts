@@ -83,3 +83,21 @@ test("undo, redo and editing after undo", () => {
   commit({ ...doc, name: "B" });
   assert.equal(useEditor.getState().future.length, 0);
 });
+test("new connectors start at 3 px and splitting preserves custom weights", () => {
+  const p = sample();
+  assert.ok(p.links.every((l) => l.weight === 3));
+  const edge = p.links[0];
+  edge.weight = 6;
+  const step = shape("rect", { x: 0, y: -175 });
+  const q = split(p, step, edge);
+  assert.deepEqual(
+    q.links
+      .filter((l) => l.to === step.id || l.from === step.id)
+      .map((l) => l.weight),
+    [6, 6],
+  );
+  assert.equal(
+    remove(q, [step.id]).links.find((l) => l.id === edge.id)?.weight,
+    6,
+  );
+});

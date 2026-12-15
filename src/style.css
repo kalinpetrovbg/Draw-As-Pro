@@ -1090,3 +1090,34 @@ aside .scroll {
     animation: none;
   }
 }
+.flowControl {
+  gap: 4px;
+  padding-inline: 10px;
+  min-height: 37px;
+  margin-right: 3px;
+}
+.flowControl.on,
+.dock .flowControl.on {
+  background: #6943ed;
+  color: white;
+}
+.dock .flowControl span {
+  padding: 0;
+}
+@media (max-width: 740px) {
+  .actions .flowControl {
+    margin: 0;
+    padding: 5px;
+  }
+  .actions .flowControl svg {
+    stroke-width: 2.4;
+  }
+}
+@media (max-width: 355px) {
+  header .title span {
+    max-width: 12vw;
+  }
+  .actions .flowControl {
+    padding-inline: 3px;
+  }
+}

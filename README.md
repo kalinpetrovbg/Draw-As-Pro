@@ -21,6 +21,10 @@ Open the localhost address Vite prints. To run tests and produce a static build,
 4. Choose **Magic cleanup** to preview a vertical or horizontal layout. Apply it or cancel. Use the eye button to focus on immediate neighbors.
 5. Present with the play button. Use the left and right arrow keys to change pages and Escape to exit.
 
+New connectors start at 3 px. On touchscreens a tap within 22 screen pixels of a connector selects the closest line. Existing diagrams retain their line widths.
+
+Toggle **Flow** (double chevron on mobile) or press **G** in the editor or presentation to animate direction markers along arrows. This view setting starts off and leaves exports static.
+
 Hold Space and drag to pan. Scroll to zoom. Press 0 to fit. Use Ctrl/Cmd-Z to undo, Ctrl/Cmd-D to duplicate and Ctrl/Cmd-S to download editable JSON.
 
 ## Storage and export

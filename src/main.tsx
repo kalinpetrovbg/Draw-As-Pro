@@ -70,6 +70,8 @@ import { Library, Inspector } from "./panels";
 import { useEditor, restore } from "./store";
 import {
   History,
+  ChevronsRight,
+  Pause,
   FolderTree,
   Route,
   ChevronRight,
@@ -135,6 +137,7 @@ const has = (p: Pt, b: Box, d = 0) =>
 function App() {
   const { doc, commit, history, edit, past, future, status } = useEditor();
 
+  const [flow, setFlow] = useState(false);
   const [pid, pageId] = useState(doc.pages[0].id),
     base = doc.pages.find((p) => p.id === pid) || doc.pages[0];
   const [draft, setDraft] = useState<Page>(),
@@ -334,11 +337,19 @@ function App() {
     copy();
     paste();
   };
-  const near = (p: Pt, skip = "") =>
-    paths.find(
-      ({ l, ps }) =>
-        l.from !== skip && l.to !== skip && nearest(p, ps) < 14 / view.z,
-    )?.l;
+  const near = (p: Pt, skip = "", radius = 14) => {
+    let best = radius / view.z,
+      hit: Link | undefined;
+    for (const { l, ps } of paths) {
+      if (l.from === skip || l.to === skip) continue;
+      const d = nearest(p, ps);
+      if (d < best) {
+        best = d;
+        hit = l;
+      }
+    }
+    return hit;
+  };
   function place(n: Item, on?: Link) {
     const result = on
       ? split(base, n, on)
@@ -362,7 +373,10 @@ function App() {
     const node = nodes.get(attr("node") || ""),
       side = attr("side") as Side,
       corner = attr("corner"),
-      edge = attr("edge");
+      edge =
+        e.pointerType === "touch" && !node
+          ? (near(world(e), "", 22)?.id ?? attr("edge"))
+          : attr("edge");
     const start = world(e),
       g: Gesture = { mode: "box", start, origin: point(e), ids: sel };
     if (pin && edgeSelected) {
@@ -574,6 +588,18 @@ function App() {
         clear();
         return;
       }
+      if (
+        k === "g" &&
+        !ctrl &&
+        !e.altKey &&
+        !menu &&
+        !preview &&
+        !gesture.current &&
+        !e.repeat
+      ) {
+        setFlow((v) => !v);
+        return;
+      }
       if (present && ["arrowdown", "arrowup", " "].includes(k)) {
         e.preventDefault();
         stepTo((i) =>
@@ -687,6 +713,22 @@ function App() {
     step = 22 * z * (z < 0.35 ? 5 : 1),
     show = !preview && !present;
   const popup = (m: string) => open(menu === m ? "" : m);
+  const flowControl = (
+    <button
+      className={"flowControl " + (flow ? "on" : "")}
+      aria-pressed={flow}
+      aria-label="Animate flow"
+      title={flow ? "Stop flow (G)" : "Animate flow (G)"}
+      disabled={!!preview}
+      onClick={() => {
+        open("");
+        setFlow((v) => !v);
+      }}
+    >
+      {flow ? <Pause /> : <ChevronsRight />}
+      <span>Flow</span>
+    </button>
+  );
   const cleanup = (dir = "TB") => {
     select([]);
     choose("select");
@@ -791,6 +833,7 @@ function App() {
               <Redo2 />
             </button>
             <i className="divider" />
+            {flowControl}
             <button
               className="magic"
               title="Magic cleanup"
@@ -966,7 +1009,13 @@ function App() {
               <g id="art">
                 {paths.map(({ l, ps }) => (
                   <g key={l.id} opacity={dim(l.id)}>
-                    <Edge l={l} ps={ps} />
+                    <Edge
+                      l={l}
+                      ps={ps}
+                      flow={
+                        flow && (!show || (!sel.includes(l.id) && hot !== l.id))
+                      }
+                    />
                   </g>
                 ))}
                 {page.items.map((n) => (
@@ -1004,7 +1053,7 @@ function App() {
                   {paths
                     .filter(({ l }) => sel.includes(l.id) || hot === l.id)
                     .map(({ l, ps }) => (
-                      <Edge key={l.id} l={l} ps={ps} active />
+                      <Edge key={l.id} l={l} ps={ps} active flow={flow} />
                     ))}
                   {page.items
                     .filter(
@@ -1162,6 +1211,7 @@ function App() {
           {present ? (
             <>
               <div className="dock">
+                {flowControl}
                 <button
                   title="Previous step"
                   disabled={index < 0}
@@ -1387,6 +1437,7 @@ function App() {
                   ["Parent diagram", "Alt Backspace"],
                   ["Focus neighbors", "F"],
                   ["Present steps", "↑ / ↓"],
+                  ["Animate flow", "G"],
                   ["Shapes / layers", "S / L"],
                   ["Canvas settings", ","],
                   ["Duplicate", "Ctrl D"],
