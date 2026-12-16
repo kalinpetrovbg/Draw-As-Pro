@@ -1188,3 +1188,7 @@ aside .scroll {
 .pages .deletePage:hover:not(:disabled) {
   background: #fff0f2;
 }
+.resizeGrip:hover rect:last-child,
+.resizeGrip:active rect:last-child {
+  fill: #4622c0;
+}

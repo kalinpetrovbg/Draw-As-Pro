@@ -4,7 +4,7 @@ The APK includes the Vite production output from this repository. The app loads 
 
 ## Controls
 
-- Tap an object to select it. Double-tap to edit its label. Drag the handles to resize or connect objects.
+- Tap an object to select it. Double-tap to edit its label. Drag the purple bars outside the frame to adjust width (left or right) or height (top or bottom). Corner squares resize both dimensions. Round handles create connections.
 - Use two fingers to zoom or pan without committing a drawing gesture. Rotate the phone to put tools on the sides.
 - Back closes the current panel or selection before leaving the editor.
 - Export JSON to keep all editable pages. Use the document menu to open a JSON backup. Export SVG, PNG or PDF for the current page. Android asks where to save each file.
@@ -13,7 +13,7 @@ The APK includes the Vite production output from this repository. The app loads 
 
 Open Pages at the bottom left to rename, duplicate or delete the current page. Duplicates are independent and include nested pages. Deleting a page removes its snapshots and leaves its children accessible. Undo and Redo work within the current session.
 
-Install version 0.3.0 manually once. Subsequent launches check for newer stable Android releases without blocking the editor. To retry, open the document menu and choose **Check for updates**. Downloads require your approval. The updater verifies the GitHub asset digest, package name, version and signing certificate before handing the APK to Android for confirmation. Android may ask for permission to install from DrawAsPro.
+If you have a version older than 0.3.0, install the latest APK manually once. Subsequent launches check for newer stable Android releases without blocking the editor. To retry, open the document menu and choose **Check for updates**. Downloads require your approval. The updater verifies the GitHub asset digest, package name, version and signing certificate before handing the APK to Android for confirmation. Android may ask for permission to install from DrawAsPro.
 
 ## Build from the repository root
 

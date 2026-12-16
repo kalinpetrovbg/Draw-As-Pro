@@ -9,10 +9,32 @@ import {
   center,
   nearest,
   route,
+  resizeSide,
   type Doc,
 } from "../src/model";
 import { parse } from "../src/files";
 import { useEditor } from "../src/store";
+test("side grips ignore perpendicular motion and pin the opposite edge", () => {
+  const b = { x: 10, y: 30, w: 100, h: 60 };
+  const d = { x: 15, y: -11 };
+  assert.deepEqual(resizeSide(b, "e", d), { ...b, w: 115 });
+  assert.deepEqual(resizeSide(b, "w", d), { ...b, x: 25, w: 85 });
+  assert.deepEqual(resizeSide(b, "n", d), { ...b, y: 19, h: 71 });
+  assert.deepEqual(resizeSide(b, "s", d), { ...b, h: 49 });
+});
+test("minimum sizes stop the moving edge without changing the other axis", () => {
+  const b = { x: -40, y: -30, w: 80, h: 12 };
+  assert.deepEqual(resizeSide(b, "w", { x: 150, y: 30 }), {
+    ...b,
+    x: 20,
+    w: 20,
+  });
+  assert.deepEqual(resizeSide(b, "n", { x: -50, y: 80 }), {
+    ...b,
+    y: -36,
+    h: 18,
+  });
+});
 test("Smart Insert preserves branch conditions and restores endpoints", () => {
   const p = sample(),
     edge = p.links[2],

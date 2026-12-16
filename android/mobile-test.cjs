@@ -44,6 +44,7 @@ const assert = require("node:assert/strict");
       const before = await count();
       assert(before > 0);
       console.log("Initial nodes", before);
+      const cdp = await page.context().newCDPSession(page);
       const pageMenu = () => tap("Pages");
       const remove = page.getByRole("button", { name: "Delete page" });
       await pageMenu();
@@ -82,7 +83,6 @@ const assert = require("node:assert/strict");
           .locator("#art")
           .evaluate((e) => e.parentElement.getAttribute("transform"));
       const prior = await transform();
-      const cdp = await page.context().newCDPSession(page);
       for (const [type, d] of [
         ["touchStart", 42],
         ["touchMove", 65],
@@ -146,6 +146,50 @@ const assert = require("node:assert/strict");
       await page.touchscreen.tap(399, 162);
       await page.waitForTimeout(300);
       await page.screenshot({ path: ".qa/landscape.png" });
+      await page.setViewportSize({ width: 390, height: 805 });
+      await page.reload();
+      await page.locator("#art").waitFor();
+      await page.waitForTimeout(350);
+      const frame = () =>
+        page
+          .locator("g[data-node] > rect[fill=none][pointer-events=none]")
+          .first()
+          .boundingBox();
+      const drag = async (selector, dx, dy) => {
+        const r = await page.locator(selector).first().boundingBox();
+        const x = r.x + r.width / 2,
+          y = r.y + r.height / 2;
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x, y }],
+        });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: x + dx, y: y + dy }],
+        });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await page.waitForTimeout(100);
+      };
+      assert.equal(await page.locator("[data-resize]").count(), 4);
+      assert.equal(await page.locator("[data-side]").count(), 4);
+      const initial = await frame();
+      await drag('[data-resize="e"]', 35, 18);
+      const wider = await frame();
+      assert(Math.abs(wider.width - initial.width - 35) < 1);
+      assert.equal(wider.height, initial.height);
+      assert.equal(wider.y, initial.y);
+      await drag('[data-resize="n"]', -25, -14);
+      const taller = await frame();
+      assert(Math.abs(taller.height - wider.height - 14) < 1);
+      assert.equal(taller.width, wider.width);
+      assert.equal(taller.x, wider.x);
+      await drag('[data-corner="2"]', 18, 12);
+      const larger = await frame();
+      assert(larger.width > taller.width && larger.height > taller.height);
+      await page.screenshot({ path: ".qa/resized.png" });
       console.log("PASS");
     } finally {
       await page.close();

@@ -239,6 +239,25 @@ export function bounds(items: Box[]): Box {
     h: Math.max(...items.map((n) => n.y + n.h)) - y,
   };
 }
+// Measure from pointer-down, since edge grips sit outside the shape.
+export function resizeSide(b: Box, side: Side, delta: Pt): Box {
+  const { x, y, w, h } = b;
+  switch (side) {
+    case "w": {
+      const width = Math.max(20, w - delta.x);
+      return { x: x + w - width, y, w: width, h };
+    }
+    case "e":
+      return { x, y, w: Math.max(20, w + delta.x), h };
+    case "n": {
+      const height = Math.max(18, h - delta.y);
+      return { x, y: y + h - height, w, h: height };
+    }
+    case "s":
+      return { x, y, w, h: Math.max(18, h + delta.y) };
+  }
+}
+
 export function ports(n: Box, s: Side): Pt {
   const a = center(n);
   return {

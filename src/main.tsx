@@ -62,6 +62,7 @@ import {
   link,
   center,
   ports,
+  resizeSide,
   id,
   names,
   bounds,
@@ -113,6 +114,7 @@ type Gesture = {
   node?: Item;
   side?: Side;
   corner?: number;
+  grip?: Side;
   points?: Pt[];
   draft?: Page;
   insert?: Link;
@@ -433,6 +435,7 @@ function App() {
     const node = nodes.get(attr("node") || ""),
       side = attr("side") as Side,
       corner = attr("corner"),
+      grip = attr("resize") as Side | undefined,
       edge =
         e.pointerType === "touch" && !node
           ? (near(world(e), "", 22)?.id ?? attr("edge"))
@@ -471,7 +474,8 @@ function App() {
       select(ids);
       g.ids = ids;
       g.node = node;
-      g.mode = corner ? "resize" : "move";
+      g.mode = grip || corner ? "resize" : "move";
+      g.grip = grip;
       g.corner = Number(corner);
       if (node.locked || !ids.includes(node.id)) return;
     } else if (edge) {
@@ -510,7 +514,11 @@ function App() {
       highlight(find(p, n!.id)?.id || "");
       return;
     }
-    if (dist(start, p) * view.z < 3 && !g.draft) return;
+    const horizontal = g.grip === "w" || g.grip === "e";
+    const distance = g.grip
+      ? Math.abs(horizontal ? p.x - start.x : p.y - start.y)
+      : dist(start, p);
+    if (distance * view.z < 3 && !g.draft) return;
     const b = box(start, p);
     if (mode === "box") {
       mark(b);
@@ -543,15 +551,17 @@ function App() {
           : undefined;
       highlight(g.insert?.id || "");
     } else if (mode === "resize") {
-      const [x, y] = corners(n)[(g.corner! + 2) % 4],
-        q = box({ x, y }, p);
+      let size: Box;
+      if (g.grip) {
+        size = resizeSide(n, g.grip, { x: p.x - start.x, y: p.y - start.y });
+      } else {
+        const [x, y] = corners(n)[(g.corner! + 2) % 4];
+        const q = box({ x, y }, p);
+        size = { ...q, w: Math.max(q.w, 20), h: Math.max(q.h, 18) };
+      }
       g.draft = {
         ...base,
-        items: base.items.map((i) =>
-          i.id === n.id
-            ? { ...n, ...q, w: Math.max(q.w, 20), h: Math.max(q.h, 18) }
-            : i,
-        ),
+        items: base.items.map((i) => (i.id === n.id ? { ...n, ...size } : i)),
       };
     } else if (mode === "create") {
       g.draft = {
@@ -1207,6 +1217,46 @@ function App() {
                               cursor={j % 2 ? "nesw-resize" : "nwse-resize"}
                             />
                           ))}
+                        {tool === "select" &&
+                          !n.locked &&
+                          sel.includes(n.id) &&
+                          sides.map((s) => {
+                            const q = ports(n, s);
+                            const width = s === "e" || s === "w";
+                            const dx = s === "w" ? -20 : s === "e" ? 20 : 0;
+                            const dy = s === "n" ? -20 : s === "s" ? 20 : 0;
+                            return (
+                              <g
+                                key={"resize-" + s}
+                                data-resize={s}
+                                className="resizeGrip"
+                                transform={`translate(${q.x} ${q.y}) scale(${1 / z}) translate(${dx} ${dy}) rotate(${width ? 90 : 0})`}
+                                cursor={width ? "ew-resize" : "ns-resize"}
+                              >
+                                <title>
+                                  {width ? "Resize width" : "Resize height"}
+                                </title>
+                                <rect
+                                  x={-15}
+                                  y={-11}
+                                  width={30}
+                                  height={22}
+                                  fill="transparent"
+                                  stroke="none"
+                                />
+                                <rect
+                                  x={-10}
+                                  y={-3.5}
+                                  width={20}
+                                  height={7}
+                                  rx={3.5}
+                                  stroke="white"
+                                  strokeWidth={1.5}
+                                  fill="#7047ff"
+                                />
+                              </g>
+                            );
+                          })}
                         {tool === "select" || tool === "connect"
                           ? sides.map((s) => {
                               const q = ports(n, s);
