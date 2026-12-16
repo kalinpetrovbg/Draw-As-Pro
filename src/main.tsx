@@ -419,7 +419,7 @@ function App() {
       return;
     } else if (!e.shiftKey) {
       select([]);
-      g.ids = [];
+      g.mode = "pan";
     }
     gesture.current = g;
     svg.current!.setPointerCapture(e.pointerId);
@@ -977,7 +977,13 @@ function App() {
               if (key) {
                 select([key]);
                 label(key);
-              } else place(shape("text", p));
+              } else {
+                const bounds = e.currentTarget.getBoundingClientRect();
+                zoom(1.5, {
+                  x: e.clientX - bounds.left,
+                  y: e.clientY - bounds.top,
+                });
+              }
             }}
             onDragOver={(e) => {
               if (!show) return;
