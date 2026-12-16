@@ -26,7 +26,7 @@ try {
     & "$Tools/aapt2.exe" link -I $Platform --manifest "$PSScriptRoot/AndroidManifest.xml" -A "$root/.qa/web" -o base.apk res.zip
     javac -encoding UTF-8 --release 8 -classpath $Platform -d classes "$PSScriptRoot/Editor.java"
     jar cf editor.jar -C classes .
-    java -cp "$Tools/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $Platform editor.jar
+    java -cp "$Tools/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib $Platform editor.jar
     jar uf base.apk classes.dex
     & "$Tools/zipalign.exe" -f 4 base.apk aligned.apk
     java -jar "$Tools/lib/apksigner.jar" sign --ks $Key --ks-pass env:DRAWASPRO_PASSWORD --out $apk aligned.apk

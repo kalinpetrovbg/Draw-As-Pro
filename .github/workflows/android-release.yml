@@ -1,0 +1,37 @@
+name: Publish signed Android APK
+on:
+  push:
+    tags: ['android-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the signed package and tag
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          apk=android/DrawAsPro.apk
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/cert"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: db7b103ea32d6fcf57c1db2a10b8d4a09c5aa64f7508dda8a902e1fc717f3194' "$RUNNER_TEMP/cert"
+          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='bg.kalinpetrov.drawaspro'" "$RUNNER_TEMP/badging"
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+          version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "android-v$version" ]]
+          cp "$apk" "DrawAsPro-$version.apk"
+          sha256sum "DrawAsPro-$version.apk" > "DrawAsPro-$version.apk.sha256"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "DrawAsPro $VERSION for Android" --notes-file android/RELEASE.md \
+            "DrawAsPro-$VERSION.apk" "DrawAsPro-$VERSION.apk.sha256"

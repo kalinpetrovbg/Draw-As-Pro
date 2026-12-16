@@ -37,3 +37,7 @@ node android/mobile-test.cjs
 ```
 
 This checks the production editor in mobile Chromium with a simulated Android export interface. It exercises touch editing, undo and redo, persistence after reload, pinch zoom, Back, four export formats and JSON import. It saves portrait and landscape screenshots under `.qa/`. On an Android device, also check the system file picker, keyboard, Back gesture, rotation and offline launch.
+
+## Publishing
+
+Build with the project signing key, replace `android/DrawAsPro.apk` with the verified output, update `android/RELEASE.md` and commit on the Android branch. Pushing a tag like `android-v0.2.1` publishes the signed APK and its checksum to GitHub Releases. The workflow checks the signing certificate, package, release flag and version before publishing. The private key stays off GitHub.
