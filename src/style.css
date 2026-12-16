@@ -415,6 +415,14 @@ input::-webkit-color-swatch {
 .field:focus-within {
   border-color: var(--accent);
 }
+.field.gridSize {
+  width: 100px;
+  font-variant-numeric: tabular-nums;
+}
+.field.gridSize input {
+  text-align: right;
+  font-size: 14px;
+}
 .field.on {
   background: var(--soft);
   border-color: #d3c9ff;
@@ -1191,4 +1199,21 @@ aside .scroll {
 .resizeGrip:hover rect:last-child,
 .resizeGrip:active rect:last-child {
   fill: #4622c0;
+}
+.gridSteps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  margin-top: 10px;
+}
+.gridSteps button {
+  background: #f5f6fb;
+  color: #414b65;
+  font-size: 13px;
+  min-height: 36px;
+  padding-inline: 3px;
+}
+.gridSteps button[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
 }

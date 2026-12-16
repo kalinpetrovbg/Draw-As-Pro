@@ -1,4 +1,5 @@
 import * as dagre from "@dagrejs/dagre";
+import { snapPoint } from "./grid";
 export type Pt = { x: number; y: number };
 export type Box = Pt & { w: number; h: number };
 export const names = {
@@ -359,7 +360,7 @@ export function layout(page: Page, dir = "TB") {
     })),
   };
 }
-export function split(p: Page, n: Item, l: Link): Page {
+export function split(p: Page, n: Item, l: Link, gridSize?: number): Page {
   const { via, ...plain } = l;
   const a = p.items.find((i) => i.id === l.from)!,
     b = p.items.find((i) => i.id === l.to)!;
@@ -370,7 +371,8 @@ export function split(p: Page, n: Item, l: Link): Page {
     size = horizontal ? "w" : "h";
   const sign = Math.sign(v[axis] - u[axis]) || 1;
   const gap = Math.abs(v[axis] - u[axis]) - (a[size] + b[size]) / 2;
-  const extra = Math.max(0, n[size] + 88 - gap);
+  const space = Math.max(0, n[size] + 88 - gap);
+  const extra = gridSize ? Math.ceil(space / gridSize) * gridSize : space;
   const middle = {
     ...n,
     [axis]:
@@ -380,6 +382,7 @@ export function split(p: Page, n: Item, l: Link): Page {
   };
   if (horizontal && Math.abs(u.y - v.y) < 2) middle.y = u.y - n.h / 2;
   if (!horizontal && Math.abs(u.x - v.x) < 2) middle.x = u.x - n.w / 2;
+  if (gridSize) Object.assign(middle, snapPoint(middle, gridSize));
   const items = p.items
     .filter((i) => i.id !== n.id)
     .map((i) =>

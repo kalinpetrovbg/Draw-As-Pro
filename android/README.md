@@ -9,6 +9,12 @@ The APK includes the Vite production output from this repository. The app loads 
 - Back closes the current panel or selection before leaving the editor.
 - Export JSON to keep all editable pages. Use the document menu to open a JSON backup. Export SVG, PNG or PDF for the current page. Android asks where to save each file.
 
+## Grid snapping
+
+In Canvas settings, turn on **Snap to grid**. Set **Snap size** to 1–256 canvas pixels, or tap a preset. The default is 20 px. The dot spacing follows this setting even if snapping is disabled. At extreme zoom levels only major dots are displayed. Snapping still uses the selected interval.
+
+Moving a shape snaps its top-left corner. Dragging a selection uses the grabbed shape as the anchor and preserves the existing spacing. Resizing snaps the moving edges and keeps the opposite edges fixed. Changing the setting leaves existing shapes untouched. Settings are saved on this device.
+
 ## Pages and updates
 
 Open Pages at the bottom left to rename, duplicate or delete the current page. Duplicates are independent and include nested pages. Deleting a page removes its snapshots and leaves its children accessible. Undo and Redo work within the current session.

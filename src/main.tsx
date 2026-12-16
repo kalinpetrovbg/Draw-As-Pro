@@ -85,6 +85,14 @@ import { Detail, VisualHistory } from "./details";
 import { routes, nest, ancestry, tour, recognize } from "./features";
 import { Edge, NodeArt } from "./art";
 import { duplicatePage, deletePage } from "./pages";
+import {
+  gridDelta,
+  gridKey,
+  loadGrid,
+  newGridBox,
+  resizeOnGrid,
+  snapPoint,
+} from "./grid";
 import { save, parse } from "./files";
 import "@fontsource-variable/inter";
 import "./style.css";
@@ -159,9 +167,16 @@ function App() {
     [tool, choose] = useState("select");
   const [menu, open] = useState(""),
     [editing, label] = useState(""),
-    [focus, focusOn] = useState(false),
-    [grid, dots] = useState(true),
-    [snap, snapping] = useState(false);
+    [focus, focusOn] = useState(false);
+  const [settings, setSettings] = useState(loadGrid);
+  const { dots: grid, snap, size: gridSize } = settings;
+  useEffect(() => {
+    try {
+      localStorage.setItem(gridKey, JSON.stringify(settings));
+    } catch {
+      // Editing remains available without persistent preferences.
+    }
+  }, [settings]);
   const [present, play] = useState(false);
   const [view, camera] = useState({ x: 0, y: 0, z: 1 }),
     [marquee, mark] = useState<Box>(),
@@ -371,18 +386,21 @@ function App() {
   function paste() {
     const c = clipboard.current;
     if (!c) return;
+    const offset = snap ? Math.max(32, gridSize) : 32;
+    const delta = { x: offset, y: offset };
+    const shift = snap ? gridDelta(c.items[0], delta, gridSize) : delta;
     const ids = new Map(c.items.map((n) => [n.id, id()]));
     const items = c.items.map((n) => ({
       ...n,
       child: undefined,
       id: ids.get(n.id)!,
-      x: n.x + 32,
-      y: n.y + 32,
+      x: n.x + shift.x,
+      y: n.y + shift.y,
       locked: false,
     }));
     const links = c.links.map((l) => ({
       ...l,
-      via: l.via?.map((p) => ({ x: p.x + 32, y: p.y + 32 })),
+      via: l.via?.map((p) => ({ x: p.x + shift.x, y: p.y + shift.y })),
       id: id(),
       from: ids.get(l.from)!,
       to: ids.get(l.to)!,
@@ -413,8 +431,9 @@ function App() {
     return hit;
   };
   function place(n: Item, on?: Link) {
+    if (snap) n = { ...n, ...newGridBox(n, gridSize) };
     const result = on
-      ? split(base, n, on)
+      ? split(base, n, on, snap ? gridSize : undefined)
       : { ...base, items: [...base.items, n] };
     edit(result);
     if (on) fit(result);
@@ -443,7 +462,11 @@ function App() {
     const start = world(e),
       g: Gesture = { mode: "box", start, origin: point(e), ids: sel };
     if (pin && edgeSelected) {
-      if (!node) updateEdge([...(edgeSelected.via || []), start]);
+      if (!node)
+        updateEdge([
+          ...(edgeSelected.via || []),
+          snap ? snapPoint(start, gridSize) : start,
+        ]);
       return;
     }
     if (space || tool === "hand" || e.button === 1) g.mode = "pan";
@@ -531,11 +554,9 @@ function App() {
       return;
     }
     if (!n) return;
-    const round = (x: number) =>
-      snap ? Math.round(x / 10) * 10 : Math.round(x);
+    const delta = { x: p.x - start.x, y: p.y - start.y };
     if (mode === "move") {
-      const dx = round(n.x + p.x - start.x) - n.x,
-        dy = round(n.y + p.y - start.y) - n.y;
+      const { x: dx, y: dy } = gridDelta(n, delta, snap ? gridSize : 1);
       g.draft = {
         ...base,
         items: base.items.map((i) =>
@@ -552,8 +573,21 @@ function App() {
       highlight(g.insert?.id || "");
     } else if (mode === "resize") {
       let size: Box;
-      if (g.grip) {
-        size = resizeSide(n, g.grip, { x: p.x - start.x, y: p.y - start.y });
+      if (snap) {
+        const cornerSides: Side[][] = [
+          ["w", "n"],
+          ["e", "n"],
+          ["e", "s"],
+          ["w", "s"],
+        ];
+        size = resizeOnGrid(
+          n,
+          g.grip ? [g.grip] : cornerSides[g.corner!],
+          delta,
+          gridSize,
+        );
+      } else if (g.grip) {
+        size = resizeSide(n, g.grip, delta);
       } else {
         const [x, y] = corners(n)[(g.corner! + 2) % 4];
         const q = box({ x, y }, p);
@@ -564,12 +598,15 @@ function App() {
         items: base.items.map((i) => (i.id === n.id ? { ...n, ...size } : i)),
       };
     } else if (mode === "create") {
+      const size = snap
+        ? newGridBox(
+            box(snapPoint(start, gridSize), snapPoint(p, gridSize)),
+            gridSize,
+          )
+        : { ...b, w: Math.max(b.w, 24), h: Math.max(b.h, 20) };
       g.draft = {
         ...base,
-        items: [
-          ...base.items,
-          { ...n, ...b, w: Math.max(b.w, 24), h: Math.max(b.h, 20) },
-        ],
+        items: [...base.items, { ...n, ...size }],
       };
     } else if (mode === "pen") {
       const ps = g.points!;
@@ -623,6 +660,7 @@ function App() {
             base,
             g.draft.items.find((i) => i.id === n!.id)!,
             g.insert,
+            snap ? gridSize : undefined,
           )
         : g.draft;
       edit(result);
@@ -738,20 +776,22 @@ function App() {
       if (k === "0") fit();
       if (k.startsWith("arrow")) {
         e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
+        const anchor = base.items.find((i) => sel.includes(i.id) && !i.locked);
+        if (!anchor) return;
+        const step = (snap ? gridSize : 1) * (e.shiftKey ? 10 : 1);
+        const delta = {
+          x: step * (k === "arrowright" ? 1 : k === "arrowleft" ? -1 : 0),
+          y: step * (k === "arrowdown" ? 1 : k === "arrowup" ? -1 : 0),
+        };
+        const shift = snap ? gridDelta(anchor, delta, gridSize) : delta;
         edit({
           ...base,
           items: base.items.map((i) =>
             sel.includes(i.id) && !i.locked
               ? {
                   ...i,
-                  x:
-                    i.x +
-                    step *
-                      (k === "arrowright" ? 1 : k === "arrowleft" ? -1 : 0),
-                  y:
-                    i.y +
-                    step * (k === "arrowdown" ? 1 : k === "arrowup" ? -1 : 0),
+                  x: i.x + shift.x,
+                  y: i.y + shift.y,
                 }
               : i,
           ),
@@ -793,8 +833,17 @@ function App() {
         ? 0.13
         : 1;
   const z = view.z,
-    step = 22 * z * (z < 0.35 ? 5 : 1),
+    // At very small scales show major dots only, without changing the snap interval.
+    step = gridSize * Math.ceil(2 / (gridSize * z)),
     show = !preview && !present;
+  const active = gesture.current;
+  const aligned =
+    snap &&
+    draft &&
+    active?.node &&
+    (active.mode === "move" || active.mode === "create")
+      ? nodes.get(active.node.id)
+      : undefined;
   const popup = (m: string) => open(menu === m ? "" : m);
   const flowControl = (
     <button
@@ -1029,13 +1078,6 @@ function App() {
             className="board"
             ref={svg}
             style={{
-              backgroundImage:
-                grid && !present
-                  ? "radial-gradient(circle,#cfd2e0 1px, transparent 1.15px)"
-                  : "none",
-              backgroundSize: step + "px " + step + "px",
-              backgroundPosition:
-                view.x - step / 2 + "px " + (view.y - step / 2) + "px",
               cursor:
                 space || tool === "hand"
                   ? "grab"
@@ -1131,6 +1173,35 @@ function App() {
                 "translate(" + view.x + " " + view.y + ") scale(" + z + ")"
               }
             >
+              {grid && !present && (
+                <>
+                  <defs>
+                    <pattern
+                      id="canvas-dots"
+                      patternUnits="userSpaceOnUse"
+                      x={-step / 2}
+                      y={-step / 2}
+                      width={step}
+                      height={step}
+                    >
+                      <circle
+                        cx={step / 2}
+                        cy={step / 2}
+                        r={Math.min(1, (step * z) / 6) / z}
+                        fill="#cfd2e0"
+                      />
+                    </pattern>
+                  </defs>
+                  <rect
+                    x={-view.x / z}
+                    y={-view.y / z}
+                    width={100 / z + "%"}
+                    height={100 / z + "%"}
+                    fill="url(#canvas-dots)"
+                    pointerEvents="none"
+                  />
+                </>
+              )}
               <g id="art">
                 {paths.map(({ l, ps }) => (
                   <g key={l.id} opacity={dim(l.id)}>
@@ -1274,6 +1345,27 @@ function App() {
                           : null}
                       </g>
                     ))}
+                  {aligned && grid && (
+                    <g
+                      pointerEvents="none"
+                      stroke="#6745ed"
+                      strokeWidth={1 / z}
+                    >
+                      <path
+                        d={`M${aligned.x} ${-view.y / z} V${aligned.y} H${-view.x / z}`}
+                        strokeDasharray={`${3 / z} ${4 / z}`}
+                        fill="none"
+                        opacity={0.55}
+                      />
+                      <circle
+                        cx={aligned.x}
+                        cy={aligned.y}
+                        r={3.5 / z}
+                        fill="#6745ed"
+                        stroke="white"
+                      />
+                    </g>
+                  )}
                   {wire && (
                     <path
                       d={curve(wire)}
@@ -1482,8 +1574,10 @@ function App() {
               edit={edit}
               grid={grid}
               snap={snap}
-              toggleGrid={() => dots(!grid)}
-              toggleSnap={() => snapping(!snap)}
+              gridSize={gridSize}
+              setGridSize={(size) => setSettings((s) => ({ ...s, size }))}
+              toggleGrid={() => setSettings((s) => ({ ...s, dots: !s.dots }))}
+              toggleSnap={() => setSettings((s) => ({ ...s, snap: !s.snap }))}
               duplicate={() => {
                 duplicate();
                 open("");

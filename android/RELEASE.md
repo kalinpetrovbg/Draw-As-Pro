@@ -1,11 +1,10 @@
-## DrawAsPro 0.3.1 for Android
+## DrawAsPro 0.3.2 for Android
 
-Select a shape and drag the purple grips just outside the selection frame.
+Open **Canvas settings** and turn on **Snap to grid**. Set **Snap size** to any whole number from 1 to 256 px or tap a preset. The initial interval is 20 px.
 
-- Left or right changes only the width.
-- Top or bottom changes only the height.
-- Corner squares still resize both dimensions. Round handles still create connections.
+- Dots and snapping now use the same canvas coordinates at every zoom level.
+- Moving a shape aligns its top-left corner. Guides show the anchor while dragging. Moving a selection preserves the spacing between shapes.
+- Creating shapes, dragging resize handles and adding connector waypoints use the chosen interval.
+- Grid visibility, snapping and the interval are remembered on this device. Existing diagrams stay in place until edited.
 
-The opposite edge stays in place. Undo and Redo work for each drag.
-
-Users on 0.3.0 can reopen DrawAsPro or choose **Check for updates** from the document menu. For a manual update, install **DrawAsPro-0.3.1.apk** over your current version.
+Choose **Check for updates** from the document menu or install **DrawAsPro-0.3.2.apk** over your current version.

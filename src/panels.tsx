@@ -36,6 +36,7 @@ import {
   symbols,
 } from "./model";
 import { Figure } from "./art";
+import { maxSize } from "./grid";
 const groups: Record<string, Kind[]> = {
   "Basic shapes": [
     "rect",
@@ -273,6 +274,55 @@ function Num({
     </label>
   );
 }
+function GridSize({
+  size,
+  change,
+}: {
+  size: number;
+  change: (value: number) => void;
+}) {
+  const [input, setInput] = useState<string | null>(null);
+  return (
+    <>
+      <label className="row">
+        Snap size
+        <span className="field gridSize">
+          <input
+            type="number"
+            inputMode="numeric"
+            aria-label="Snap size"
+            min={1}
+            max={maxSize}
+            value={input ?? size}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => {
+              const n = e.currentTarget.valueAsNumber;
+              setInput(e.currentTarget.value);
+              if (Number.isInteger(n) && n >= 1 && n <= maxSize) change(n);
+            }}
+            onBlur={(e) => {
+              const n = e.currentTarget.valueAsNumber;
+              if (Number.isFinite(n))
+                change(Math.min(maxSize, Math.max(1, Math.round(n))));
+              setInput(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+            }}
+          />
+          px
+        </span>
+      </label>
+      <div className="gridSteps" role="group" aria-label="Snap size presets">
+        {[5, 10, 20, 25, 50].map((n) => (
+          <button key={n} aria-pressed={size === n} onClick={() => change(n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
 export function Inspector({
   opposite,
   mode,
@@ -283,6 +333,8 @@ export function Inspector({
   edit,
   grid,
   snap,
+  gridSize,
+  setGridSize,
   toggleGrid,
   toggleSnap,
   duplicate,
@@ -295,6 +347,8 @@ export function Inspector({
   edit: (p: Page) => void;
   grid: boolean;
   snap: boolean;
+  gridSize: number;
+  setGridSize: (size: number) => void;
   toggleGrid: () => void;
   toggleSnap: () => void;
   duplicate: () => void;
@@ -479,6 +533,7 @@ export function Inspector({
                       onChange={toggleSnap}
                     />
                   </label>
+                  <GridSize size={gridSize} change={setGridSize} />
                 </Section>
                 <Section title="Diagram theme">
                   {Object.entries(themes).map(([t, colors]) => (

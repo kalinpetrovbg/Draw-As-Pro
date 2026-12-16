@@ -190,6 +190,51 @@ const assert = require("node:assert/strict");
       const larger = await frame();
       assert(larger.width > taller.width && larger.height > taller.height);
       await page.screenshot({ path: ".qa/resized.png" });
+      await page.locator('[title="Canvas settings"]').click();
+      const snap = page.getByLabel("Snap to grid");
+      const size = page.getByLabel("Snap size", { exact: true });
+      await snap.check();
+      await page.locator(".gridSteps").getByText("25", { exact: true }).click();
+      assert.equal(await size.inputValue(), "25");
+      await size.fill("17");
+      await size.press("Enter");
+      await page.screenshot({ path: ".qa/grid-settings.png" });
+      await page.reload();
+      await page.locator("#art").waitFor();
+      await page.locator('[title="Canvas settings"]').click();
+      assert(await snap.isChecked());
+      assert.equal(await size.inputValue(), "17");
+      await page.locator('[title="Close properties"]').click();
+      await page.locator('[title="Add page"]').click();
+      await page.locator('[title="Zoom out"]').click();
+      await page.locator('[title^="Rectangle"]').click();
+      await page.touchscreen.tap(155, 303);
+      const onGrid = async () => {
+        const bounds = await page
+          .locator("#art [data-node]")
+          .first()
+          .evaluate((el) => {
+            const pos = el.transform.baseVal.consolidate().matrix;
+            const box = el.getBBox();
+            return [pos.e, pos.f, box.width, box.height];
+          });
+        assert.equal(
+          await page.locator("#canvas-dots").getAttribute("width"),
+          "17",
+        );
+        for (const v of bounds)
+          assert(Math.abs(v % 17) < 0.001, "off grid: " + bounds);
+        return bounds;
+      };
+      const placed = await onGrid();
+      await drag("#art [data-node]", 48, 37);
+      const moved = await onGrid();
+      assert.notDeepEqual(placed.slice(0, 2), moved.slice(0, 2));
+      assert.deepEqual(placed.slice(2), moved.slice(2));
+      await drag('[data-resize="e"]', 24, 21);
+      const sized = await onGrid();
+      assert(sized[2] > moved[2] && sized[3] === moved[3]);
+      await page.screenshot({ path: ".qa/snapped.png" });
       console.log("PASS");
     } finally {
       await page.close();
