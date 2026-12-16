@@ -6,6 +6,7 @@ import {
   blank,
   link,
   sample,
+  ports,
   segments,
   nearest,
 } from "../src/model";
@@ -52,6 +53,23 @@ test("routing detours around a middle obstacle and honors manual points", () => 
   const via = { x: 390, y: 170 };
   p.links[0].via = [via];
   assert.equal(nearest(via, routes(p)[0].ps), 0);
+});
+test("nearly aligned facing ports connect without a short jog", () => {
+  const p = blank();
+  const a = shape("rect", { x: 0, y: 0 });
+  const b = shape("diamond", { x: 0, y: 240 });
+  b.x = ports(a, "s").x - b.w / 2 + 0.5;
+  p.items = [a, b];
+  p.links = [link(a.id, b.id, "", "s", "n")];
+  assert.deepEqual(routes(p)[0].ps, [ports(a, "s"), ports(b, "n")]);
+
+  b.x += 20;
+  assert.equal(routes(p)[0].ps.length, 4);
+
+  b.x = 280;
+  b.y = ports(a, "e").y - b.h / 2 + 0.5;
+  p.links = [link(b.id, a.id, "", "w", "e")];
+  assert.deepEqual(routes(p)[0].ps, [ports(b, "w"), ports(a, "e")]);
 });
 test("recognize closed contours and ignore open paths", () => {
   const n = shape("pen", { x: 0, y: 0 });

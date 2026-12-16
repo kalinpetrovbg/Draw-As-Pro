@@ -264,6 +264,15 @@ export function route(a: Item, b: Item, l: Link) {
     q = ports(b, end);
   const h = "ew".includes(start),
     v = "ew".includes(end);
+  // Keep nearly aligned facing ports joined without a tiny right-angle jog.
+  const gap = h ? q.x - p.x : q.y - p.y;
+  const offset = Math.abs(h ? q.y - p.y : q.x - p.x);
+  const facing =
+    gap > 0
+      ? (start === "e" && end === "w") || (start === "s" && end === "n")
+      : (start === "w" && end === "e") || (start === "n" && end === "s");
+  if (!l.via?.length && facing && offset <= 4 && Math.abs(gap) > offset * 4)
+    return [p, q];
   const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
   const pts = [p];
   if (h !== v) pts.push(h ? { x: q.x, y: p.y } : { x: p.x, y: q.y });
