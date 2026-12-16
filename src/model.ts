@@ -74,6 +74,7 @@ export type Link = {
 export type Page = { id: string; name: string; items: Item[]; links: Link[] };
 export type Snapshot = { id: string; name: string; page: Page };
 export type Doc = {
+  theme?: Theme;
   snapshots?: Snapshot[];
   name: string;
   pages: Page[];
@@ -106,6 +107,30 @@ export const themes = {
   Orchid: [1, 6, 5],
   Mono: [0, 7],
 };
+export type Theme = keyof typeof themes;
+
+export function themeItem(item: Item, index: number, theme?: Theme): Item {
+  if (!theme || item.locked) return item;
+  const tones = themes[theme];
+  const [fill, stroke, color] = palette[tones[index % tones.length]];
+  return { ...item, fill, stroke, color };
+}
+
+export function themePage(page: Page, theme?: Theme): Page {
+  if (!theme) return page;
+  return {
+    ...page,
+    items: page.items.map((item, index) => themeItem(item, index, theme)),
+  };
+}
+
+export function themeDocument(doc: Doc, theme: Theme): Doc {
+  return {
+    ...doc,
+    theme,
+    pages: doc.pages.map((page) => themePage(page, theme)),
+  };
+}
 export function shape(
   kind: Kind,
   c: Pt,

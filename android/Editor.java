@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
+import android.util.AtomicFile;
 import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.Toast;
@@ -150,6 +151,45 @@ public final class Editor extends Activity {
     }
 
     public final class Export {
+        private final AtomicFile workspace = new AtomicFile(new File(getFilesDir(), "workspace.json"));
+
+        @JavascriptInterface public synchronized String readDocument() {
+            try {
+                return new String(workspace.readFully(), StandardCharsets.UTF_8);
+            } catch (FileNotFoundException missing) {
+                return workspace.getBaseFile().exists() ? null : "";
+            } catch (IOException failure) {
+                return null;
+            }
+        }
+
+        @JavascriptInterface public synchronized boolean writeDocument(String json) {
+            if (json == null || json.isEmpty()) return false;
+            FileOutputStream out = null;
+            try {
+                out = workspace.startWrite();
+                out.write(json.getBytes(StandardCharsets.UTF_8));
+                workspace.finishWrite(out);
+                return true;
+            } catch (IOException failure) {
+                if (out != null) workspace.failWrite(out);
+                return false;
+            }
+        }
+
+        @JavascriptInterface public String readGrid() {
+            return getSharedPreferences("canvas", MODE_PRIVATE).getString("grid", "");
+        }
+
+        @JavascriptInterface public boolean writeGrid(int size, boolean snap, boolean dots) {
+            if (size < 1 || size > 256) return false;
+            String json = "{\"size\":" + size + ",\"snap\":" + snap + ",\"dots\":" + dots + "}";
+            android.content.SharedPreferences prefs = getSharedPreferences("canvas", MODE_PRIVATE);
+            if (json.equals(prefs.getString("grid", ""))) return true;
+            // JavaScript interface calls execute on WebView's bridge thread.
+            return prefs.edit().putString("grid", json).commit();
+        }
+
         @JavascriptInterface public void checkUpdates() {
             runOnUiThread(() -> updates.check(true));
         }

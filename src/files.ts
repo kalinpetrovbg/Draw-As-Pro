@@ -1,4 +1,12 @@
-import { type Doc, type Page, names, symbols, sides, bounds } from "./model";
+import {
+  type Doc,
+  type Page,
+  names,
+  symbols,
+  sides,
+  bounds,
+  themes,
+} from "./model";
 import { routes } from "./features";
 export function parse(input: string): Doc {
   const d = JSON.parse(input);
@@ -13,6 +21,8 @@ export function parse(input: string): Doc {
   }
   if (
     d.version !== 1 ||
+    (d.theme !== undefined &&
+      (typeof d.theme !== "string" || !Object.hasOwn(themes, d.theme))) ||
     !str(d.name) ||
     !Array.isArray(d.pages) ||
     !d.pages.length

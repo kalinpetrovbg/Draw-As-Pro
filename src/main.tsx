@@ -53,6 +53,9 @@ import {
   type Box,
   type Kind,
   type Side,
+  themeDocument,
+  themeItem,
+  themePage,
   shape,
   sample,
   layout,
@@ -83,11 +86,13 @@ import {
 } from "lucide-react";
 import { Detail, VisualHistory } from "./details";
 import { routes, nest, ancestry, tour, recognize } from "./features";
+import { SelectionFrame } from "./SelectionFrame";
 import { Edge, NodeArt } from "./art";
 import { duplicatePage, deletePage } from "./pages";
 import {
   gridDelta,
-  gridKey,
+  type GridBridge,
+  saveGrid,
   loadGrid,
   newGridBox,
   resizeOnGrid,
@@ -149,7 +154,9 @@ const has = (p: Pt, b: Box, d = 0) =>
   p.x <= b.x + b.w + d &&
   p.y <= b.y + b.h + d;
 const androidBridge = (
-  window as Window & { DrawAsProAndroid?: { checkUpdates?: () => void } }
+  window as Window & {
+    DrawAsProAndroid?: GridBridge & { checkUpdates?: () => void };
+  }
 ).DrawAsProAndroid;
 const android = !!androidBridge;
 function App() {
@@ -168,14 +175,11 @@ function App() {
   const [menu, open] = useState(""),
     [editing, label] = useState(""),
     [focus, focusOn] = useState(false);
-  const [settings, setSettings] = useState(loadGrid);
+  const [settings, setSettings] = useState(() => loadGrid(androidBridge));
+  const [gridSaved, setGridSaved] = useState(true);
   const { dots: grid, snap, size: gridSize } = settings;
-  useEffect(() => {
-    try {
-      localStorage.setItem(gridKey, JSON.stringify(settings));
-    } catch {
-      // Editing remains available without persistent preferences.
-    }
+  useLayoutEffect(() => {
+    setGridSaved(saveGrid(settings, androidBridge));
   }, [settings]);
   const [present, play] = useState(false);
   const [view, camera] = useState({ x: 0, y: 0, z: 1 }),
@@ -363,7 +367,7 @@ function App() {
     go(result.page);
   }
   function add(t = "Blank page") {
-    const p = sample(t);
+    const p = themePage(sample(t), doc.theme);
     p.name = t === "Blank page" ? "Page " + (doc.pages.length + 1) : t;
     commit({ ...doc, pages: [...doc.pages, p] });
     go(p);
@@ -430,6 +434,9 @@ function App() {
     }
     return hit;
   };
+  function createItem(kind: Kind, point: Pt) {
+    return themeItem(shape(kind, point), base.items.length, doc.theme);
+  }
   function place(n: Item, on?: Link) {
     if (snap) n = { ...n, ...newGridBox(n, gridSize) };
     const result = on
@@ -448,7 +455,11 @@ function App() {
   function down(e: PointerEvent<SVGSVGElement>) {
     open("");
     if (present || preview || gesture.current || e.button === 2) return;
-    const el = e.target as Element,
+    // Touch target adjustment can redirect a drag inside a small shape to a nearby grip.
+    const hit = e.pointerType === "touch"
+      ? document.elementFromPoint(e.clientX, e.clientY)
+      : null;
+    const el = hit && e.currentTarget.contains(hit) ? hit : (e.target as Element),
       attr = (k: string) =>
         el.closest("[data-" + k + "]")?.getAttribute("data-" + k);
     const node = nodes.get(attr("node") || ""),
@@ -482,10 +493,10 @@ function App() {
     } else if (tool === "pen") {
       g.mode = "pen";
       g.points = [start];
-      g.node = shape("pen", start);
+      g.node = createItem("pen", start);
     } else if (Object.hasOwn(names, tool)) {
       g.mode = "create";
-      g.node = shape(tool as Kind, start);
+      g.node = createItem(tool as Kind, start);
     } else if (node) {
       const ids = e.shiftKey
         ? sel.includes(node.id)
@@ -590,7 +601,8 @@ function App() {
         size = resizeSide(n, g.grip, delta);
       } else {
         const [x, y] = corners(n)[(g.corner! + 2) % 4];
-        const q = box({ x, y }, p);
+        const [cx, cy] = corners(n)[g.corner!];
+        const q = box({ x, y }, { x: cx + delta.x, y: cy + delta.y });
         size = { ...q, w: Math.max(q.w, 20), h: Math.max(q.h, 18) };
       }
       g.draft = {
@@ -637,7 +649,7 @@ function App() {
       n = g.node;
     if (n && g.mode === "wire") {
       const to = find(p, n.id);
-      if (to) {
+      if (to && dist(g.origin, point(e)) >= 3) {
         const end = [...sides].sort(
           (a, b) => dist(p, ports(to, a)) - dist(p, ports(to, b)),
         )[0];
@@ -837,6 +849,15 @@ function App() {
     step = gridSize * Math.ceil(2 / (gridSize * z)),
     show = !preview && !present;
   const active = gesture.current;
+  const resizing =
+    draft && active?.mode === "resize" && active.node
+      ? nodes.get(active.node.id)
+      : undefined;
+  const itemTop = resizing ? view.y + resizing.y * z : 0;
+  const sizeLabelY =
+    itemTop > 115 && active?.grip !== "n"
+      ? itemTop - 29
+      : itemTop + (resizing?.h ?? 0) * z + 29;
   const aligned =
     snap &&
     draft &&
@@ -1144,7 +1165,7 @@ function App() {
               if (key) {
                 select([key]);
                 label(key);
-              } else place(shape("text", p));
+              } else place(createItem("text", p));
             }}
             onDragOver={(e) => {
               if (!show) return;
@@ -1158,7 +1179,7 @@ function App() {
               open("");
               const k = e.dataTransfer.getData("application/draw") as Kind;
               if (show && Object.hasOwn(names, k))
-                place(shape(k, world(e)), near(world(e)));
+                place(createItem(k, world(e)), near(world(e)));
             }}
             onWheel={(e) => {
               const b = e.currentTarget.getBoundingClientRect();
@@ -1257,93 +1278,21 @@ function App() {
                         sel.includes(n.id) || hover === n.id || hot === n.id,
                     )
                     .map((n) => (
-                      <g
+                      <SelectionFrame
                         key={n.id}
-                        data-node={n.id}
-                        stroke="#7047ff"
-                        strokeWidth={1.6 / z}
-                        fill="white"
-                      >
-                        {(sel.includes(n.id) || hot === n.id) && (
-                          <rect
-                            x={n.x - 4 / z}
-                            y={n.y - 4 / z}
-                            width={n.w + 8 / z}
-                            height={n.h + 8 / z}
-                            fill="none"
-                            pointerEvents="none"
-                          />
-                        )}
-                        {!n.locked &&
-                          sel.includes(n.id) &&
-                          corners(n).map(([x, y], j) => (
-                            <rect
-                              key={j}
-                              x={x + (x === n.x ? -8 : 0) / z}
-                              y={y + (y === n.y ? -8 : 0) / z}
-                              rx={1 / z}
-                              width={8 / z}
-                              height={8 / z}
-                              data-corner={String(j)}
-                              cursor={j % 2 ? "nesw-resize" : "nwse-resize"}
-                            />
-                          ))}
-                        {tool === "select" &&
-                          !n.locked &&
-                          sel.includes(n.id) &&
-                          sides.map((s) => {
-                            const q = ports(n, s);
-                            const width = s === "e" || s === "w";
-                            const dx = s === "w" ? -20 : s === "e" ? 20 : 0;
-                            const dy = s === "n" ? -20 : s === "s" ? 20 : 0;
-                            return (
-                              <g
-                                key={"resize-" + s}
-                                data-resize={s}
-                                className="resizeGrip"
-                                transform={`translate(${q.x} ${q.y}) scale(${1 / z}) translate(${dx} ${dy}) rotate(${width ? 90 : 0})`}
-                                cursor={width ? "ew-resize" : "ns-resize"}
-                              >
-                                <title>
-                                  {width ? "Resize width" : "Resize height"}
-                                </title>
-                                <rect
-                                  x={-15}
-                                  y={-11}
-                                  width={30}
-                                  height={22}
-                                  fill="transparent"
-                                  stroke="none"
-                                />
-                                <rect
-                                  x={-10}
-                                  y={-3.5}
-                                  width={20}
-                                  height={7}
-                                  rx={3.5}
-                                  stroke="white"
-                                  strokeWidth={1.5}
-                                  fill="#7047ff"
-                                />
-                              </g>
-                            );
-                          })}
-                        {tool === "select" || tool === "connect"
-                          ? sides.map((s) => {
-                              const q = ports(n, s);
-                              return (
-                                <circle
-                                  key={s}
-                                  cx={q.x}
-                                  cy={q.y}
-                                  r={4.5 / z}
-                                  cursor="crosshair"
-                                  data-side={s}
-                                />
-                              );
-                            })
-                          : null}
-                      </g>
+                        item={n}
+                        zoom={z}
+                        selected={sel.includes(n.id)}
+                        tool={tool}
+                        wiring={!!wire}
+                        resizing={
+                          draft &&
+                          active?.mode === "resize" &&
+                          active.node?.id === n.id
+                            ? (active.grip ?? String(active.corner))
+                            : undefined
+                        }
+                      />
                     ))}
                   {aligned && grid && (
                     <g
@@ -1388,6 +1337,17 @@ function App() {
               )}
             </g>
           </svg>
+          {resizing && (
+            <output
+              className="resizeSize"
+              style={{
+                left: `clamp(65px, ${view.x + (resizing.x + resizing.w / 2) * z}px, 100% - 65px)`,
+                top: `clamp(88px, ${sizeLabelY}px, 100% - 180px)`,
+              }}
+            >
+              {Math.round(resizing.w)} × {Math.round(resizing.h)} px
+            </output>
+          )}
           {current && loc && (
             <textarea
               key={current.id}
@@ -1575,6 +1535,9 @@ function App() {
               grid={grid}
               snap={snap}
               gridSize={gridSize}
+              gridSaved={gridSaved}
+              theme={doc.theme}
+              onTheme={(theme) => commit(themeDocument(doc, theme))}
               setGridSize={(size) => setSettings((s) => ({ ...s, size }))}
               toggleGrid={() => setSettings((s) => ({ ...s, dots: !s.dots }))}
               toggleSnap={() => setSettings((s) => ({ ...s, snap: !s.snap }))}

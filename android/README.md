@@ -1,15 +1,17 @@
 # DrawAsPro on Android
 
-The APK includes the Vite production output from this repository. The app loads a single HTML document with embedded JavaScript, styles, fonts and logo through loadDataWithBaseURL. It keeps the same local HTTPS origin for IndexedDB. The native updater uses the network for GitHub release checks and downloads. The editor runs offline and does not upload documents. Use Android 8 or later with an up-to-date System WebView. The desktop editor and the app have separate IndexedDB stores.
+The APK includes the Vite production output from this repository. The app loads a single HTML document with embedded JavaScript, styles, fonts and logo through loadDataWithBaseURL. It keeps the same local HTTPS origin to migrate the previous IndexedDB workspace. Android now uses a private atomic file for the active document and SharedPreferences for grid settings. The native updater uses the network for GitHub release checks and downloads. The editor runs offline and does not upload documents. Use Android 8 or later with an up-to-date System WebView. The desktop editor and the app have separate workspaces.
 
 ## Controls
 
-- Tap an object to select it. Double-tap to edit its label. Drag the purple bars outside the frame to adjust width (left or right) or height (top or bottom). Corner squares resize both dimensions. Round handles create connections.
+- Tap an object to select it. Double-tap to edit its label. Drag side dots to change width or height, or corner dots for both dimensions. Drag an outside arrow to another shape to create a connection.
 - Use two fingers to zoom or pan without committing a drawing gesture. Rotate the phone to put tools on the sides.
 - Back closes the current panel or selection before leaving the editor.
 - Export JSON to keep all editable pages. Use the document menu to open a JSON backup. Export SVG, PNG or PDF for the current page. Android asks where to save each file.
 
-## Grid snapping
+## Canvas settings
+
+The same settings apply to all pages. Choosing a theme recolors unlocked shapes across the document in one undoable change. New shapes and templates inherit it. The theme is stored in the document and travels with JSON backups. Grid preferences stay on the device.
 
 In Canvas settings, turn on **Snap to grid**. Set **Snap size** to 1–256 canvas pixels, or tap a preset. The default is 20 px. The dot spacing follows this setting even if snapping is disabled. At extreme zoom levels only major dots are displayed. Snapping still uses the selected interval.
 

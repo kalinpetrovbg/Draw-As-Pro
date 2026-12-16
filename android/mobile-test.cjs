@@ -167,6 +167,14 @@ const assert = require("node:assert/strict");
           type: "touchMove",
           touchPoints: [{ x: x + dx, y: y + dy }],
         });
+        if (
+          selector.includes("data-resize") ||
+          selector.includes("data-corner")
+        ) {
+          await page.locator(".resizeSize").waitFor();
+          assert.equal(await page.locator(".connectArrow").count(), 0);
+          await page.screenshot({ path: ".qa/resizing.png" });
+        }
         await cdp.send("Input.dispatchTouchEvent", {
           type: "touchEnd",
           touchPoints: [],
@@ -175,6 +183,8 @@ const assert = require("node:assert/strict");
       };
       assert.equal(await page.locator("[data-resize]").count(), 4);
       assert.equal(await page.locator("[data-side]").count(), 4);
+      assert.equal(await page.locator(".resizeDot").count(), 8);
+      assert.equal(await page.locator(".connectArrow").count(), 4);
       const initial = await frame();
       await drag('[data-resize="e"]', 35, 18);
       const wider = await frame();
@@ -196,6 +206,7 @@ const assert = require("node:assert/strict");
       await snap.check();
       await page.locator(".gridSteps").getByText("25", { exact: true }).click();
       assert.equal(await size.inputValue(), "25");
+      await page.getByRole("button", { name: "Ocean", exact: true }).click();
       await size.fill("17");
       await size.press("Enter");
       await page.screenshot({ path: ".qa/grid-settings.png" });
@@ -203,6 +214,12 @@ const assert = require("node:assert/strict");
       await page.locator("#art").waitFor();
       await page.locator('[title="Canvas settings"]').click();
       assert(await snap.isChecked());
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Ocean", exact: true })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
       assert.equal(await size.inputValue(), "17");
       await page.locator('[title="Close properties"]').click();
       await page.locator('[title="Add page"]').click();
@@ -227,6 +244,10 @@ const assert = require("node:assert/strict");
         return bounds;
       };
       const placed = await onGrid();
+      assert.equal(
+        await page.locator("#art [data-node] > g").first().getAttribute("fill"),
+        "#e3efff",
+      );
       await drag("#art [data-node]", 48, 37);
       const moved = await onGrid();
       assert.notDeepEqual(placed.slice(0, 2), moved.slice(0, 2));
@@ -235,6 +256,19 @@ const assert = require("node:assert/strict");
       const sized = await onGrid();
       assert(sized[2] > moved[2] && sized[3] === moved[3]);
       await page.screenshot({ path: ".qa/snapped.png" });
+      await page.locator('[title^="Rectangle"]').click();
+      await page.touchscreen.tap(188, 520);
+      const arrow = await page.locator('[data-side="n"]').first().boundingBox();
+      const target = await page
+        .locator("#art [data-node]")
+        .first()
+        .boundingBox();
+      await drag(
+        '[data-side="n"]',
+        target.x + target.width / 2 - arrow.x - arrow.width / 2,
+        target.y + target.height / 2 - arrow.y - arrow.height / 2,
+      );
+      assert.equal(await page.locator("#art [data-edge]").count(), 1);
       console.log("PASS");
     } finally {
       await page.close();

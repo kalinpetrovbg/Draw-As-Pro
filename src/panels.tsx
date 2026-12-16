@@ -30,6 +30,7 @@ import {
   type Item,
   type Link,
   type Kind,
+  type Theme,
   names,
   palette,
   themes,
@@ -337,6 +338,9 @@ export function Inspector({
   setGridSize,
   toggleGrid,
   toggleSnap,
+  theme,
+  onTheme,
+  gridSaved,
   duplicate,
   remove,
   focus,
@@ -351,6 +355,9 @@ export function Inspector({
   setGridSize: (size: number) => void;
   toggleGrid: () => void;
   toggleSnap: () => void;
+  theme?: Theme;
+  onTheme: (theme: Theme) => void;
+  gridSaved: boolean;
   duplicate: () => void;
   remove: () => void;
   focus: boolean;
@@ -517,6 +524,7 @@ export function Inspector({
             {canvas || !a ? (
               <>
                 <Section title="Canvas">
+                  <div className="canvasScope">Shared across all pages</div>
                   <label className="row">
                     Show dots
                     <input
@@ -534,24 +542,22 @@ export function Inspector({
                     />
                   </label>
                   <GridSize size={gridSize} change={setGridSize} />
+                  {!gridSaved && (
+                    <div role="alert">Grid preferences could not be saved.</div>
+                  )}
                 </Section>
                 <Section title="Diagram theme">
                   {Object.entries(themes).map(([t, colors]) => (
                     <button
                       key={t}
                       className="theme"
-                      onClick={() =>
-                        edit({
-                          ...p,
-                          items: p.items.map((i, j) => {
-                            const [fill, stroke, color] =
-                              palette[colors[j % colors.length]];
-                            return i.locked ? i : { ...i, fill, stroke, color };
-                          }),
-                        })
-                      }
+                      aria-pressed={theme === t}
+                      onClick={() => onTheme(t as Theme)}
                     >
-                      {t}
+                      <span>
+                        {t}
+                        {theme === t && <Check size={14} />}
+                      </span>
                       <span>
                         {colors.map((c) => (
                           <i

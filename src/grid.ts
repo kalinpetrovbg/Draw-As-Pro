@@ -4,24 +4,50 @@ export const defaultGrid = { size: 20, snap: false, dots: true };
 export const gridKey = "draw-as-pro-grid-v1";
 export const maxSize = 256;
 
-export function loadGrid(): typeof defaultGrid {
-  try {
-    const value = JSON.parse(localStorage.getItem(gridKey) || "null");
-    if (
-      value &&
-      Number.isInteger(value.size) &&
-      value.size >= 1 &&
-      value.size <= maxSize
-    )
-      return {
-        size: value.size,
-        snap: value.snap === true,
-        dots: value.dots !== false,
-      };
-  } catch {
-    // Storage can be unavailable in private browsing.
+type Grid = typeof defaultGrid;
+export type GridBridge = {
+  readGrid?: () => string;
+  writeGrid?: (size: number, snap: boolean, dots: boolean) => boolean;
+};
+
+export function loadGrid(bridge?: GridBridge): Grid {
+  // Web storage also contains preferences from Android releases before 0.3.3.
+  for (const read of [
+    () => bridge?.readGrid?.(),
+    () => localStorage.getItem(gridKey),
+  ]) {
+    try {
+      const value = JSON.parse(read() || "null");
+      if (
+        value &&
+        Number.isInteger(value.size) &&
+        value.size >= 1 &&
+        value.size <= maxSize &&
+        typeof value.snap === "boolean" &&
+        typeof value.dots === "boolean"
+      )
+        return { size: value.size, snap: value.snap, dots: value.dots };
+    } catch {
+      // Try the next source if a store is invalid or unavailable.
+    }
   }
   return defaultGrid;
+}
+
+export function saveGrid(settings: Grid, bridge?: GridBridge): boolean {
+  let saved = false;
+  try {
+    localStorage.setItem(gridKey, JSON.stringify(settings));
+    saved = true;
+  } catch {
+    // The Android store is independent of WebView storage.
+  }
+  if (!bridge?.writeGrid) return saved;
+  try {
+    return bridge.writeGrid(settings.size, settings.snap, settings.dots);
+  } catch {
+    return false;
+  }
 }
 
 export function snapPoint(p: Pt, size: number): Pt {

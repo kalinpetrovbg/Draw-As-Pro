@@ -378,6 +378,16 @@ article .row {
 .theme {
   width: 100%;
 }
+.canvasScope {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #606a80;
+}
+.theme[aria-pressed="true"] {
+  color: #5132c3;
+  background: #f0edff;
+  box-shadow: inset 0 0 0 1px #cec4ff;
+}
 .theme i,
 .swatches button {
   width: 20px;
@@ -1196,9 +1206,34 @@ aside .scroll {
 .pages .deletePage:hover:not(:disabled) {
   background: #fff0f2;
 }
-.resizeGrip:hover rect:last-child,
-.resizeGrip:active rect:last-child {
-  fill: #4622c0;
+.resizeDot:hover circle:last-child,
+.resizeDot[data-active="true"] circle:last-child {
+  fill: #603ce3;
+  stroke: white;
+  filter: drop-shadow(0 0 3px #6844ed99);
+}
+.connectArrow .arrowDisc {
+  filter: drop-shadow(0 1px 2px #3c25661a);
+}
+.connectArrow:hover .arrowDisc,
+.connectArrow:active .arrowDisc {
+  fill: #f0ebff;
+  stroke: #947de9;
+}
+.resizeSize {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  left: 50%;
+  margin: 0;
+  pointer-events: none;
+  padding: 5px 10px;
+  font: 550 12px "Inter Variable", sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: white;
+  background: #312954;
+  box-shadow: 0 3px 9px #24155026;
+  border-radius: 8px;
 }
 .gridSteps {
   display: grid;

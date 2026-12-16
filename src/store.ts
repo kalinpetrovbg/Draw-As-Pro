@@ -39,13 +39,40 @@ export const useEditor = create<State>((update, read) => ({
         : s;
     }),
 }));
+type Workspace = {
+  readDocument: () => string | null;
+  writeDocument: (json: string) => boolean;
+};
+
 export async function restore() {
   const key = "draw-as-pro-v1";
+  const bridge = (window as Window & { DrawAsProAndroid?: Partial<Workspace> })
+    .DrawAsProAndroid;
+  const native =
+    bridge?.readDocument && bridge.writeDocument
+      ? (bridge as Workspace)
+      : undefined;
   try {
-    const doc = await get<Doc>(key);
-    if (doc) useEditor.setState({ doc });
+    const stored = native?.readDocument();
+    if (stored === null) throw Error("Cannot read workspace");
+    // On the first Android launch after upgrading, import the previous IndexedDB workspace.
+    const doc: Doc | undefined = stored
+      ? JSON.parse(stored)
+      : await get<Doc>(key);
+    if (doc) {
+      useEditor.setState({ doc });
+      if (native && !stored && !native.writeDocument(JSON.stringify(doc)))
+        useEditor.setState({ status: "Save failed" });
+    }
   } catch {
     useEditor.setState({ status: "Storage unavailable" });
+    // Do not replace an unreadable workspace with the starter diagram.
+    if (native) {
+      alert(
+        "Could not read the saved workspace. Automatic saving is paused. Export changes as JSON before closing.",
+      );
+      return;
+    }
   }
   useEditor.subscribe(({ doc }, old) => {
     if (doc === old.doc) return;
@@ -53,6 +80,16 @@ export async function restore() {
     const done = (status: string) => {
       if (doc === useEditor.getState().doc) useEditor.setState({ status });
     };
+    if (native) {
+      try {
+        done(
+          native.writeDocument(JSON.stringify(doc)) ? "Saved" : "Save failed",
+        );
+      } catch {
+        done("Save failed");
+      }
+      return;
+    }
     set(key, doc).then(
       () => done("Saved"),
       () => done("Save failed"),

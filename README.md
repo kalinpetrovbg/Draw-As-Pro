@@ -22,7 +22,7 @@ Open the localhost address Vite prints. To run tests and produce a static build,
 ## Try it
 
 1. Press **S** or click the shapes icon to open the searchable library. Drag a shape onto an arrow. **Smart Insert** creates two links and makes room for the new step. Delete a single step with one incoming and one outgoing link to reconnect its neighbors.
-2. Double-click a shape or connector to edit its label. Drag from a circular handle to connect two shapes. Use the corner handles to resize.
+2. Double-click a shape or connector to edit its label. Drag an outside arrow to another shape to connect them. Drag a corner dot to resize both dimensions or a side dot to change only width or height.
 3. Select several shapes with Shift or drag a selection box. Use the floating color strip for quick edits. Right-click a shape or use the sliders on the strip for **Style**, **Layout**, and **Text**. Use **L** to find and lock layers. Right-click empty space or press the comma key for canvas settings.
 4. Choose **Magic cleanup** to preview a vertical or horizontal layout. Apply it or cancel. Use the eye button to focus on immediate neighbors.
 5. Present with the play button. Use the left and right arrow keys to change pages and Escape to exit.
@@ -35,7 +35,7 @@ Hold Space and drag to pan. Scroll to zoom. Press 0 to fit. Use Ctrl/Cmd-Z to un
 
 ## Storage and export
 
-Changes are saved in IndexedDB for this browser profile and origin. There is one active document with multiple pages. Opening JSON from the document menu replaces it. Download a JSON backup before switching devices or clearing browser data. Undo history is in memory only.
+The web editor saves changes in IndexedDB for this browser profile and origin. Android stores the document in a private file and grid settings in SharedPreferences. There is one active document with multiple pages. Opening JSON from the document menu replaces it. Download a JSON backup before switching devices or clearing browser data. Undo history is in memory only.
 
 SVG, PNG and PDF export the current page. PDF contains a raster image. JSON contains all pages. No account or server-side document storage is required.
 
