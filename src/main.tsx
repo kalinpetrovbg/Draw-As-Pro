@@ -163,6 +163,10 @@ function App() {
     file = useRef<HTMLInputElement>(null),
     gesture = useRef<Gesture | null>(null),
     clipboard = useRef<Page | null>(null);
+  const touches = useRef(new Map<number, Pt>());
+  const pinch = useRef<{ anchor: Pt; span: number; scale: number } | null>(
+    null,
+  );
   const nodes = new Map(page.items.map((n) => [n.id, n]));
   const paths = useMemo(() => routes(page), [page]);
   const [deep, detail] = useState(false),
@@ -258,6 +262,24 @@ function App() {
     mark(undefined);
     highlight("");
     over("");
+  }
+  function twoFingers() {
+    const [a, b] = touches.current.values();
+    return {
+      clientX: (a.x + b.x) / 2,
+      clientY: (a.y + b.y) / 2,
+      span: Math.max(1, dist(a, b)),
+    };
+  }
+  function startPinch() {
+    const mid = twoFingers();
+    pinch.current = { anchor: world(mid), span: mid.span, scale: view.z };
+  }
+  function endTouch(e: PointerEvent<SVGSVGElement>) {
+    if (!touches.current.delete(e.pointerId) || !pinch.current) return false;
+    if (touches.current.size === 2) startPinch();
+    else if (!touches.current.size) pinch.current = null;
+    return true;
   }
   function clear() {
     reset();
@@ -366,6 +388,15 @@ function App() {
       .find((n) => n.id !== skip && has(p, n, 9 / view.z));
   function down(e: PointerEvent<SVGSVGElement>) {
     open("");
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, point(e));
+      e.currentTarget.setPointerCapture(e.pointerId);
+      if (touches.current.size === 2) {
+        reset();
+        startPinch();
+      }
+      if (pinch.current) return;
+    }
     if (present || preview || gesture.current || e.button === 2) return;
     const el = e.target as Element,
       attr = (k: string) =>
@@ -380,7 +411,10 @@ function App() {
     const start = world(e),
       g: Gesture = { mode: "box", start, origin: point(e), ids: sel };
     if (pin && edgeSelected) {
-      if (!node) updateEdge([...(edgeSelected.via || []), start]);
+      if (!node && e.pointerType === "touch") {
+        g.mode = "pin";
+        gesture.current = g;
+      } else if (!node) updateEdge([...(edgeSelected.via || []), start]);
       return;
     }
     if (space || tool === "hand" || e.button === 1) g.mode = "pan";
@@ -425,6 +459,26 @@ function App() {
     svg.current!.setPointerCapture(e.pointerId);
   }
   function move(e: PointerEvent<SVGSVGElement>) {
+    if (touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, point(e));
+      const start = pinch.current;
+      if (start) {
+        if (touches.current.size === 2) {
+          const mid = twoFingers();
+          const b = e.currentTarget.getBoundingClientRect();
+          const z = Math.max(
+            0.02,
+            Math.min(5, (start.scale * mid.span) / start.span),
+          );
+          camera({
+            x: mid.clientX - b.left - start.anchor.x * z,
+            y: mid.clientY - b.top - start.anchor.y * z,
+            z,
+          });
+        }
+        return;
+      }
+    }
     const g = gesture.current,
       p = world(e);
     if (!g) {
@@ -524,11 +578,14 @@ function App() {
     setDraft(g.draft);
   }
   function up(e: PointerEvent<SVGSVGElement>) {
+    if (endTouch(e)) return;
     const g = gesture.current;
     if (!g) return;
     const p = world(e),
       n = g.node;
-    if (n && g.mode === "wire") {
+    if (g.mode === "pin" && edgeSelected) {
+      updateEdge([...(edgeSelected.via || []), g.start]);
+    } else if (n && g.mode === "wire") {
       const to = find(p, n.id);
       if (to) {
         const end = [...sides].sort(
@@ -961,7 +1018,12 @@ function App() {
             }}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerCancel={reset}
+            onPointerCancel={(e) => {
+              if (!endTouch(e)) reset();
+            }}
+            onLostPointerCapture={(e) => {
+              if (touches.current.has(e.pointerId) && !endTouch(e)) reset();
+            }}
             onPointerLeave={() => over("")}
             onDoubleClick={(e) => {
               if (!show || tool !== "select") return;

@@ -25,7 +25,7 @@ New connectors start at 3 px. On touchscreens a tap within 22 screen pixels of a
 
 Toggle **Flow** (double chevron on mobile) or press **G** in the editor or presentation to animate direction markers along arrows. This view setting starts off and leaves exports static.
 
-Drag empty canvas to pan. Hold Shift while dragging empty canvas to select shapes in a box. Scroll or double-click empty canvas to zoom. Press 0 to fit. Use Ctrl/Cmd-Z to undo, Ctrl/Cmd-D to duplicate and Ctrl/Cmd-S to download editable JSON.
+Drag empty canvas to pan. Hold Shift while dragging empty canvas to select shapes in a box. Pinch anywhere on the canvas, scroll, or double-click empty canvas to zoom. Press 0 to fit. Use Ctrl/Cmd-Z to undo, Ctrl/Cmd-D to duplicate and Ctrl/Cmd-S to download editable JSON.
 
 ## Storage and export
 
