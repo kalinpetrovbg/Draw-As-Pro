@@ -1336,8 +1336,8 @@ function App() {
           </div>
         )}
       </div>
-      {!present && (
-        <footer inert={!!preview}>
+      {show && (
+        <footer>
           <div className="island folio">
             <button
               title="Layers (L)"
