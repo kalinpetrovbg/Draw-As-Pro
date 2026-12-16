@@ -13,7 +13,8 @@ $Key = (Resolve-Path -LiteralPath $Key).Path
 if (!$env:DRAWASPRO_PASSWORD) { throw 'Set DRAWASPRO_PASSWORD for the signing key.' }
 Push-Location $root
 try {
-    npm.cmd run build
+    & "$root/node_modules/.bin/tsc.cmd" --noEmit
+    node android/bundle.mjs
 } finally {
     Pop-Location
 }
@@ -22,8 +23,8 @@ $apk = "$root/.qa/DrawAsPro.apk"
 Push-Location $work
 try {
     & "$Tools/aapt2.exe" compile --dir "$PSScriptRoot/res" -o res.zip
-    & "$Tools/aapt2.exe" link -I $Platform --manifest "$PSScriptRoot/AndroidManifest.xml" -A "$root/dist" -o base.apk res.zip
-    javac --release 8 -classpath $Platform -d classes "$PSScriptRoot/Editor.java"
+    & "$Tools/aapt2.exe" link -I $Platform --manifest "$PSScriptRoot/AndroidManifest.xml" -A "$root/.qa/web" -o base.apk res.zip
+    javac -encoding UTF-8 --release 8 -classpath $Platform -d classes "$PSScriptRoot/Editor.java"
     jar cf editor.jar -C classes .
     java -cp "$Tools/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $Platform editor.jar
     jar uf base.apk classes.dex

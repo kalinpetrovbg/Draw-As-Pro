@@ -1,6 +1,6 @@
 # DrawAsPro on Android
 
-The APK includes the Vite production output from this repository. It opens the bundled editor through a local HTTPS origin inside Android System WebView. No network or broad storage permissions are requested. Use Android 8 or later with an up-to-date System WebView. The desktop editor and the app have separate IndexedDB stores.
+The APK includes the Vite production output from this repository. Version 0.2.1 loads a single HTML document with embedded JavaScript, styles, fonts and logo through loadDataWithBaseURL. It keeps the same local HTTPS origin for IndexedDB. No network or broad storage permissions are requested. Use Android 8 or later with an up-to-date System WebView. The desktop editor and the app have separate IndexedDB stores.
 
 ## Controls
 
@@ -28,7 +28,7 @@ The script rebuilds the editor, compiles the Activity, packages the assets, sign
 
 ## Mobile browser test
 
-After building, run these commands from the repository root.
+Run node android/bundle.mjs from the repository root to generate .qa/web/index.html if you have not built the APK. Then run the following commands.
 
 ```sh
 npm install --no-save --package-lock=false playwright

@@ -8,6 +8,9 @@ import android.util.Base64;
 import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.Toast;
+import android.widget.Button;
+import android.view.View;
+import java.nio.charset.StandardCharsets;
 import java.io.*;
 
 public final class Editor extends Activity {
@@ -16,13 +19,23 @@ public final class Editor extends Activity {
     private WebView view;
     private ValueCallback<Uri[]> chooser;
     private byte[] pending;
+    private Button status;
+    private int attempt;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         view = new WebView(this);
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.addView(view);
+        status = new Button(this);
+        status.setTextColor(0xff563ad0);
+        status.setBackgroundColor(0xfff6f7fc);
+        status.setAllCaps(false);
+        status.setOnClickListener(v -> loadEditor());
+        frame.addView(status, -1, -1);
         setContentView(frame);
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             frame.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.systemBars()
@@ -44,24 +57,10 @@ public final class Editor extends Activity {
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest r) {
-                String url = r.getUrl().toString();
-                if (url.startsWith(ROOT)) {
-                    String path = r.getUrl().getPath().substring(1);
-                    if (path.contains("..") || path.startsWith("/"))
-                        return new WebResourceResponse("text/plain", "UTF-8", null);
-                    String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
-                        MimeTypeMap.getFileExtensionFromUrl(url));
-                    if (path.endsWith(".js")) type = "text/javascript";
-                    if (path.endsWith(".html")) type = "text/html";
-                    if (path.endsWith(".css")) type = "text/css";
-                    if (path.endsWith(".svg")) type = "image/svg+xml";
-                    if (path.endsWith(".woff2")) type = "font/woff2";
-                    try {
-                        return new WebResourceResponse(type, type != null && type.startsWith("text/")
-                            ? "UTF-8" : null, getAssets().open(path));
-                    } catch (IOException ignored) {}
-                }
-                return new WebResourceResponse("text/plain", "UTF-8", null);
+                String scheme = r.getUrl().getScheme();
+                if ("https".equals(scheme) || "http".equals(scheme))
+                    return new WebResourceResponse("text/plain", "UTF-8", null);
+                return null;
             }
         });
         view.setWebChromeClient(new WebChromeClient() {
@@ -81,7 +80,56 @@ public final class Editor extends Activity {
             }
         });
         view.addJavascriptInterface(new Export(), "DrawAsProAndroid");
-        view.loadUrl(ROOT + "index.html");
+        loadEditor();
+    }
+
+    private void loadEditor() {
+        int token = ++attempt;
+        status.setText("DrawAsPro\n\nЗареждане…");
+        status.setEnabled(false);
+        status.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            try (InputStream input = getAssets().open("index.html");
+                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[16384];
+                int n;
+                while ((n = input.read(buffer)) != -1) bytes.write(buffer, 0, n);
+                String html = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+                runOnUiThread(() -> {
+                    if (isDestroyed() || token != attempt) return;
+                    // Keep the original secure origin for existing IndexedDB documents.
+                    view.loadDataWithBaseURL(ROOT, html, "text/html", "UTF-8", ROOT + "index.html");
+                    view.postDelayed(() -> checkEditor(token), 300);
+                    view.postDelayed(() -> showFailure(token, "WebView"), 15000);
+                });
+            } catch (IOException error) {
+                runOnUiThread(() -> showFailure(token, "index.html"));
+            }
+        }).start();
+    }
+
+    private void checkEditor(int token) {
+        if (isDestroyed() || token != attempt) return;
+        view.evaluateJavascript("document.querySelector('#root .board') ? 1 : (window.startupError || 0)",
+            result -> {
+                if (isDestroyed() || token != attempt) return;
+                if ("1".equals(result)) {
+                    attempt++;
+                    status.setVisibility(View.GONE);
+                } else if (result != null && result.startsWith("\"")) {
+                    showFailure(token, result);
+                } else {
+                    view.postDelayed(() -> checkEditor(token), 300);
+                }
+            });
+    }
+
+    private void showFailure(int token, String reason) {
+        if (isDestroyed() || token != attempt) return;
+        attempt++;
+        status.setText("DrawAsPro\n\nРедакторът не се зареди.\n" + reason
+            + "\n\nДокосни за нов опит.");
+        status.setEnabled(true);
     }
 
     public final class Export {

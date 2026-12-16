@@ -24,7 +24,7 @@ const assert = require("node:assert/strict");
     const fs = require("fs");
     fs.mkdirSync(".qa", { recursive: true });
     await page.route("https://appassets.androidplatform.net/**", (route) => {
-      const path = "dist" + new URL(route.request().url()).pathname;
+      const path = ".qa/web" + new URL(route.request().url()).pathname;
       if (!fs.existsSync(path)) return route.abort();
       return route.fulfill({ path });
     });
