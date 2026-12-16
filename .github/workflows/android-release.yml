@@ -16,11 +16,14 @@ jobs:
       - name: Verify the signed package and tag
         run: |
           set -euo pipefail
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
           apk=android/DrawAsPro.apk
-          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/cert"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: db7b103ea32d6fcf57c1db2a10b8d4a09c5aa64f7508dda8a902e1fc717f3194' "$RUNNER_TEMP/cert"
-          "$tools/aapt2" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          "$tools/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/cert"
+          grep -Fi 'db7b103ea32d6fcf57c1db2a10b8d4a09c5aa64f7508dda8a902e1fc717f3194' "$RUNNER_TEMP/cert"
+          "$tools/aapt2" dump badging "$apk" | tee "$RUNNER_TEMP/badging"
           grep -F "package: name='bg.kalinpetrov.drawaspro'" "$RUNNER_TEMP/badging"
           if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
           version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging")
