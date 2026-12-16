@@ -520,8 +520,23 @@ function App() {
     const round = (x: number) =>
       snap ? Math.round(x / 10) * 10 : Math.round(x);
     if (mode === "move") {
-      const dx = round(n.x + p.x - start.x) - n.x,
-        dy = round(n.y + p.y - start.y) - n.y;
+      // Ignore small deviations on each axis so a straight drag keeps aligned ports.
+      const minimum = e.pointerType === "touch" ? 12 : 6;
+      const deltaX = p.x - start.x;
+      const deltaY = p.y - start.y;
+      const dx = Math.abs(e.clientX - origin.x) >= minimum
+        ? round(n.x + deltaX) - n.x
+        : 0;
+      const dy = Math.abs(e.clientY - origin.y) >= minimum
+        ? round(n.y + deltaY) - n.y
+        : 0;
+      if (dx === 0 && dy === 0) {
+        g.draft = undefined;
+        g.insert = undefined;
+        setDraft(undefined);
+        highlight("");
+        return;
+      }
       g.draft = {
         ...base,
         items: base.items.map((i) =>
