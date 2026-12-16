@@ -1,0 +1,136 @@
+const { chromium } = require(process.argv[2] || "playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 805 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    page.setDefaultTimeout(4500);
+    page.on("pageerror", console.error);
+    page.on("dialog", async (d) => {
+      console.log("dialog", d.message());
+      await d.dismiss();
+    });
+    const saves = [];
+    await page.exposeFunction("nativeSave", (name, b64) =>
+      saves.push({ name, buffer: Buffer.from(b64, "base64") }),
+    );
+    await page.addInitScript(
+      () => (window.DrawAsProAndroid = { save: window.nativeSave }),
+    );
+    const fs = require("fs");
+    fs.mkdirSync(".qa", { recursive: true });
+    await page.route("https://appassets.androidplatform.net/**", (route) => {
+      const path = "dist" + new URL(route.request().url()).pathname;
+      if (!fs.existsSync(path)) return route.abort();
+      return route.fulfill({ path });
+    });
+    try {
+      await page.goto("https://appassets.androidplatform.net/index.html");
+      const tap = (title) =>
+        page
+          .locator('[title^="' + title + '"]')
+          .first()
+          .tap();
+      await page.locator("#art").waitFor();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: ".qa/phone.png" });
+      const count = () => page.locator("#art [data-node]").count();
+      const before = await count();
+      assert(before > 0);
+      console.log("Initial nodes", before);
+      await tap("Rectangle");
+      await page.touchscreen.tap(155, 205);
+      await page.waitForTimeout(200);
+      assert.equal(await count(), before + 1);
+      await tap("Undo");
+      assert.equal(await count(), before);
+      await tap("Redo");
+      assert.equal(await count(), before + 1);
+      await page.waitForTimeout(350);
+      await page.reload();
+      await page.locator("#art").waitFor();
+      assert.equal(await count(), before + 1);
+      const transform = () =>
+        page
+          .locator("#art")
+          .evaluate((e) => e.parentElement.getAttribute("transform"));
+      const prior = await transform();
+      const cdp = await page.context().newCDPSession(page);
+      for (const [type, d] of [
+        ["touchStart", 42],
+        ["touchMove", 65],
+        ["touchMove", 98],
+        ["touchEnd", 0],
+      ]) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: d
+            ? [
+                { x: 180 - d, y: 320, id: 1 },
+                { x: 180 + d, y: 320, id: 2 },
+              ]
+            : [],
+        });
+        await page.waitForTimeout(80);
+      }
+      console.log("Pinch", prior, await transform());
+      assert.notEqual(prior, await transform());
+      assert.equal(await count(), before + 1);
+      await tap("Document menu");
+      assert.equal(
+        await page.evaluate(() =>
+          window.dispatchEvent(
+            new Event("drawaspro-back", { cancelable: true }),
+          ),
+        ),
+        false,
+      );
+      for (const ext of ["JSON", "SVG", "PNG", "PDF"]) {
+        await tap("Export");
+        await page.locator(".popup button").filter({ hasText: ext }).tap();
+        for (
+          let i = 0;
+          i < 60 && !saves.at(-1)?.name.endsWith("." + ext.toLowerCase());
+          i++
+        )
+          await page.waitForTimeout(100);
+        const { name, buffer } = saves.at(-1);
+        console.log(name, buffer.length, buffer.subarray(0, 5).toString("hex"));
+        assert(name.endsWith("." + ext.toLowerCase()));
+        const signatures = {
+          JSON: "7b",
+          SVG: "3c737667",
+          PNG: "89504e470d0a1a0a",
+          PDF: "25504446",
+        };
+        assert(buffer.toString("hex", 0, 8).startsWith(signatures[ext]));
+      }
+      await tap("Document menu");
+      await page.getByText("New blank page").tap();
+      assert.equal(await count(), 0);
+      await page
+        .locator("input[type=file]")
+        .setInputFiles({ ...saves[0], mimeType: "application/json" });
+      await page.waitForTimeout(300);
+      assert.equal(await count(), before + 1);
+      await page.setViewportSize({ width: 805, height: 390 });
+      await page.waitForTimeout(350);
+      await tap("Rectangle");
+      await page.touchscreen.tap(399, 162);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: ".qa/landscape.png" });
+      console.log("PASS");
+    } finally {
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

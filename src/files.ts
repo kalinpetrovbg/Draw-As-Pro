@@ -97,7 +97,21 @@ export function parse(input: string): Doc {
   }
   return d;
 }
-function download(file: Blob, name: string) {
+async function download(file: Blob, name: string) {
+  const bridge = (
+    window as Window & {
+      DrawAsProAndroid?: { save(name: string, base64: string): void };
+    }
+  ).DrawAsProAndroid;
+  if (bridge) {
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+    return bridge.save(name, data);
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
   a.download = name;
@@ -162,5 +176,6 @@ export async function save(d: Doc, p: Page, format: string) {
     compress: true,
   });
   pdf.addImage(c, "PNG", 0, 0, c.width / 2, c.height / 2);
+  if ("DrawAsProAndroid" in window) return download(pdf.output("blob"), name);
   pdf.save(name);
 }

@@ -2,6 +2,12 @@
 
 [Open DrawAsPro](https://kalinpetrovbg.github.io/Draw-As-Pro/) to edit SVG diagrams in the browser. Start with the editable checkout flow, use **Templates** to add an example, or click **+** beside the page name to draw on a blank page.
 
+## Android
+
+[Download the signed Android APK](./android/DrawAsPro.apk) · [Build and test instructions](./android/README.md)
+
+The APK runs this same diagram editor offline using Android System WebView. Pinch or pan with two fingers. To move a project between desktop and Android, export **JSON · Editable file** and open it from the document menu on the other device. Local workspaces do not sync.
+
 ## Run locally
 
 Use Node.js 24 and npm.

@@ -1121,3 +1121,50 @@ aside .scroll {
     padding-inline: 3px;
   }
 }
+
+/* Keep the middle of short Android screens clear for the diagram. */
+@media (min-width: 550px) and (max-height: 520px) {
+  .android .rail,
+  .android .context {
+    display: grid;
+    grid-template-columns: repeat(2, 36px);
+    justify-items: center;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    bottom: auto;
+    max-height: calc(100dvh - 144px);
+    gap: 2px;
+    padding: 5px;
+    overflow: auto;
+  }
+  .android .rail button,
+  .android .context > button {
+    margin: 0;
+    min-width: 0;
+    width: 36px;
+    height: 36px;
+    padding: 4px;
+  }
+  .android .rail .separate:before,
+  .android .context .divider,
+  .android .customize span {
+    display: none;
+  }
+  .android .context {
+    left: auto;
+    right: 10px;
+    grid-auto-flow: dense;
+  }
+  .android .tones {
+    display: contents;
+  }
+  .android .tones button {
+    width: 20px;
+    height: 20px;
+    margin: 6px;
+  }
+}
+.android textarea {
+  z-index: 8;
+}

@@ -134,6 +134,7 @@ const has = (p: Pt, b: Box, d = 0) =>
   p.y >= b.y - d &&
   p.x <= b.x + b.w + d &&
   p.y <= b.y + b.h + d;
+const android = "DrawAsProAndroid" in window;
 function App() {
   const { doc, commit, history, edit, past, future, status } = useEditor();
 
@@ -208,6 +209,7 @@ function App() {
   };
   function fit(p = page) {
     const { width, height } = svg.current!.getBoundingClientRect(),
+      landscape = android && !present && width >= 550 && height <= 520,
       b = bounds([
         ...p.items,
         ...p.links.flatMap(
@@ -219,13 +221,25 @@ function App() {
       0.02,
       Math.min(
         present ? 1.6 : 1.12,
-        (width - (present ? 64 : width > 900 ? 192 : 44)) / b.w,
-        (height - (present ? 110 : width <= 900 ? 306 : 208)) / b.h,
+        (width - (present ? 64 : landscape ? 218 : width > 900 ? 192 : 44)) /
+          b.w,
+        (height -
+          (present
+            ? 110
+            : landscape
+              ? Math.min(height * 0.65, 156)
+              : width <= 900
+                ? 306
+                : 208)) /
+          b.h,
       ),
     );
     camera({
       x: width / 2 - c.x * z,
-      y: height / 2 - c.y * z + (present ? 0 : width <= 900 ? -38 : 0),
+      y:
+        height / 2 -
+        c.y * z +
+        (present || landscape ? 0 : width <= 900 ? -38 : 0),
       z,
     });
   }
@@ -250,6 +264,17 @@ function App() {
       y: y - ((y - view.y) * z) / view.z,
       z,
     });
+  }
+  const pinch = useRef<{ anchor: Pt; span: number; scale: number } | null>(
+    null,
+  );
+  function twoFingers(touches: React.TouchList) {
+    const [a, b] = [touches[0], touches[1]];
+    return {
+      clientX: (a.clientX + b.clientX) / 2,
+      clientY: (a.clientY + b.clientY) / 2,
+      span: Math.max(1, dist(point(a), point(b))),
+    };
   }
   function reset() {
     gesture.current = null;
@@ -575,6 +600,19 @@ function App() {
     label("");
   }
   useEffect(() => {
+    function androidBack(e: Event) {
+      if (editing) (document.activeElement as HTMLElement)?.blur();
+      else if (menu) open("");
+      else if (present || preview || focus || sel.length || tool !== "select")
+        clear();
+      else if (trail.length > 1) go(trail.at(-2)!);
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("drawaspro-back", androidBack);
+    return () => window.removeEventListener("drawaspro-back", androidBack);
+  });
+  useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === "Escape" && menu) {
         open("");
@@ -735,7 +773,7 @@ function App() {
     showPreview(layout(base, dir));
   };
   return (
-    <main className={present ? "present" : ""}>
+    <main className={(android ? "android " : "") + (present ? "present" : "")}>
       {!present && (
         <header>
           <div className="island document">
@@ -950,6 +988,37 @@ function App() {
                     : "crosshair",
             }}
             onPointerDown={down}
+            onTouchStart={(e) => {
+              if (e.touches.length !== 2) return;
+              reset();
+              const mid = twoFingers(e.touches);
+              pinch.current = {
+                anchor: world(mid),
+                span: mid.span,
+                scale: view.z,
+              };
+            }}
+            onTouchMove={(e) => {
+              const start = pinch.current;
+              if (!start || e.touches.length !== 2) return;
+              const mid = twoFingers(e.touches);
+              const b = e.currentTarget.getBoundingClientRect();
+              const z = Math.max(
+                0.02,
+                Math.min(5, (start.scale * mid.span) / start.span),
+              );
+              camera({
+                x: mid.clientX - b.left - start.anchor.x * z,
+                y: mid.clientY - b.top - start.anchor.y * z,
+                z,
+              });
+            }}
+            onTouchEnd={() => {
+              pinch.current = null;
+            }}
+            onTouchCancel={() => {
+              pinch.current = null;
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
               if (!show) return;
