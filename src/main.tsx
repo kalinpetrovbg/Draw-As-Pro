@@ -33,6 +33,9 @@ import {
   Settings2,
   X,
   FilePlus,
+  Copy,
+  Trash2,
+  RefreshCw,
   FolderOpen,
   Check,
   File,
@@ -80,6 +83,7 @@ import {
 import { Detail, VisualHistory } from "./details";
 import { routes, nest, ancestry, tour, recognize } from "./features";
 import { Edge, NodeArt } from "./art";
+import { duplicatePage, deletePage } from "./pages";
 import { save, parse } from "./files";
 import "@fontsource-variable/inter";
 import "./style.css";
@@ -134,7 +138,10 @@ const has = (p: Pt, b: Box, d = 0) =>
   p.y >= b.y - d &&
   p.x <= b.x + b.w + d &&
   p.y <= b.y + b.h + d;
-const android = "DrawAsProAndroid" in window;
+const androidBridge = (
+  window as Window & { DrawAsProAndroid?: { checkUpdates?: () => void } }
+).DrawAsProAndroid;
+const android = !!androidBridge;
 function App() {
   const { doc, commit, history, edit, past, future, status } = useEditor();
 
@@ -305,10 +312,38 @@ function App() {
     const previous = base;
     history(redo);
     select([]);
-    const after = useEditor
-      .getState()
-      .doc.pages.find((p) => p.id === previous.id);
+    const pages = useEditor.getState().doc.pages;
+    const after = pages.find((p) => p.id === previous.id);
+    const restored = pages.find((p) => !doc.pages.some((q) => p.id === q.id));
+    if (restored || !after) {
+      go(restored ?? pages[0]);
+      return;
+    }
     if (after && after !== previous) fit(after);
+  }
+  function changePage(action: "delete" | "duplicate") {
+    open("");
+    if (action === "delete") {
+      const note = base.items.some((n) => n.child)
+        ? " Nested pages will be kept as separate pages."
+        : "";
+      if (
+        doc.pages.length === 1 ||
+        !confirm(
+          'Delete "' +
+            base.name +
+            '" and its saved snapshots?' +
+            note +
+            " You can undo this.",
+        )
+      )
+        return;
+    }
+    const result =
+      action === "delete" ? deletePage(doc, base) : duplicatePage(doc, base);
+    if (!result) return;
+    commit(result.doc);
+    go(result.page);
   }
   function add(t = "Blank page") {
     const p = sample(t);
@@ -818,6 +853,17 @@ function App() {
                     <FolderOpen />
                     Open JSON
                   </button>
+                  {androidBridge?.checkUpdates && (
+                    <button
+                      onClick={() => {
+                        open("");
+                        androidBridge.checkUpdates?.();
+                      }}
+                    >
+                      <RefreshCw />
+                      Check for updates
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1445,7 +1491,7 @@ function App() {
                       }}
                     >
                       <File size={15} />
-                      {p.name}
+                      <span className="pageLabel">{p.name}</span>
                     </button>
                   ))}
                 <button
@@ -1457,6 +1503,18 @@ function App() {
                 >
                   <PenLine />
                   Rename current page
+                </button>
+                <button onClick={() => changePage("duplicate")}>
+                  <Copy />
+                  Duplicate page
+                </button>
+                <button
+                  className="deletePage"
+                  disabled={doc.pages.length === 1}
+                  onClick={() => changePage("delete")}
+                >
+                  <Trash2 />
+                  Delete page
                 </button>
               </div>
             )}

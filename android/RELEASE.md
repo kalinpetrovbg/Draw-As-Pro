@@ -1,9 +1,9 @@
-## DrawAsPro for Android
+## DrawAsPro 0.3.0 for Android
 
-Download **DrawAsPro-0.2.1.apk** under Assets and open it on Android 8 or later. Install over the previous version to keep your local workspace.
+Install **DrawAsPro-0.3.0.apk** over your current version to keep your local workspace. This is the first build with an updater, so users of 0.2.1 need to install it manually once.
 
-- Fixes the blank startup screen by bundling the diagram editor, fonts and styles into a single offline document.
-- Adds loading feedback and a retry option if the editor cannot start.
-- Supports editable JSON files and SVG, PNG and PDF exports.
+- Open **Pages** at the bottom left to rename, duplicate or delete a page. Duplicates include independent copies of nested pages.
+- Deletion requires confirmation and can be undone. Nested pages remain available separately. The last page cannot be deleted.
+- On startup the app checks GitHub for newer stable Android releases. Choose **Обнови** to download and verify the update or **По-късно** to keep working. You can also use **Check for updates** in the document menu.
 
-The SHA-256 checksum is included alongside the signed APK.
+Android asks for confirmation before installing an update. The diagram editor continues to work offline.

@@ -21,9 +21,11 @@ public final class Editor extends Activity {
     private byte[] pending;
     private Button status;
     private int attempt;
+    private Updates updates;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        updates = new Updates(this);
         view = new WebView(this);
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.addView(view);
@@ -47,6 +49,7 @@ public final class Editor extends Activity {
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setBlockNetworkLoads(true);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setUseWideViewPort(true);
         settings.setSupportZoom(false);
@@ -64,6 +67,19 @@ public final class Editor extends Activity {
             }
         });
         view.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onJsConfirm(WebView w, String url, String message, JsResult result) {
+                if (!message.startsWith("Delete \"")) return false;
+                android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(Editor.this)
+                    .setTitle("Delete page?")
+                    .setMessage(message)
+                    .setNegativeButton("Cancel", (d, which) -> result.cancel())
+                    .setPositiveButton("Delete", (d, which) -> result.confirm())
+                    .setOnCancelListener(d -> result.cancel())
+                    .show();
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(0xffb62040);
+                return true;
+            }
+
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> callback,
                     FileChooserParams params) {
                 if (chooser != null) chooser.onReceiveValue(null);
@@ -116,6 +132,7 @@ public final class Editor extends Activity {
                 if ("1".equals(result)) {
                     attempt++;
                     status.setVisibility(View.GONE);
+                    updates.check(false);
                 } else if (result != null && result.startsWith("\"")) {
                     showFailure(token, result);
                 } else {
@@ -133,6 +150,10 @@ public final class Editor extends Activity {
     }
 
     public final class Export {
+        @JavascriptInterface public void checkUpdates() {
+            runOnUiThread(() -> updates.check(true));
+        }
+
         @JavascriptInterface public void save(String name, String data) {
             String type;
             if (name.endsWith(".json")) type = "application/json";
@@ -158,6 +179,7 @@ public final class Editor extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        updates.onResult(request);
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri != null && !"content".equals(uri.getScheme())) uri = null;
         if (request == OPEN && chooser != null) {
@@ -197,7 +219,13 @@ public final class Editor extends Activity {
             });
     }
 
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (status.getVisibility() == View.GONE) updates.check(false);
+    }
+
     @Override protected void onDestroy() {
+        updates.close();
         if (chooser != null) chooser.onReceiveValue(null);
         ((android.view.ViewGroup) view.getParent()).removeView(view);
         view.destroy();

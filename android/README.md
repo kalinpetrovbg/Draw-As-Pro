@@ -1,6 +1,6 @@
 # DrawAsPro on Android
 
-The APK includes the Vite production output from this repository. Version 0.2.1 loads a single HTML document with embedded JavaScript, styles, fonts and logo through loadDataWithBaseURL. It keeps the same local HTTPS origin for IndexedDB. No network or broad storage permissions are requested. Use Android 8 or later with an up-to-date System WebView. The desktop editor and the app have separate IndexedDB stores.
+The APK includes the Vite production output from this repository. The app loads a single HTML document with embedded JavaScript, styles, fonts and logo through loadDataWithBaseURL. It keeps the same local HTTPS origin for IndexedDB. The native updater uses the network for GitHub release checks and downloads. The editor runs offline and does not upload documents. Use Android 8 or later with an up-to-date System WebView. The desktop editor and the app have separate IndexedDB stores.
 
 ## Controls
 
@@ -8,6 +8,12 @@ The APK includes the Vite production output from this repository. Version 0.2.1 
 - Use two fingers to zoom or pan without committing a drawing gesture. Rotate the phone to put tools on the sides.
 - Back closes the current panel or selection before leaving the editor.
 - Export JSON to keep all editable pages. Use the document menu to open a JSON backup. Export SVG, PNG or PDF for the current page. Android asks where to save each file.
+
+## Pages and updates
+
+Open Pages at the bottom left to rename, duplicate or delete the current page. Duplicates are independent and include nested pages. Deleting a page removes its snapshots and leaves its children accessible. Undo and Redo work within the current session.
+
+Install version 0.3.0 manually once. Subsequent launches check for newer stable Android releases without blocking the editor. To retry, open the document menu and choose **Check for updates**. Downloads require your approval. The updater verifies the GitHub asset digest, package name, version and signing certificate before handing the APK to Android for confirmation. Android may ask for permission to install from DrawAsPro.
 
 ## Build from the repository root
 
@@ -40,4 +46,4 @@ This checks the production editor in mobile Chromium with a simulated Android ex
 
 ## Publishing
 
-Build with the project signing key, replace `android/DrawAsPro.apk` with the verified output, update `android/RELEASE.md` and commit on the Android branch. Pushing a tag like `android-v0.2.1` publishes the signed APK and its checksum to GitHub Releases. The workflow checks the signing certificate, package, release flag and version before publishing. The private key stays off GitHub.
+Increase both versionCode and versionName in the manifest. Build with the project signing key, replace `android/DrawAsPro.apk` with the verified output, update `android/RELEASE.md` and commit on the Android branch. Pushing a tag like `android-v0.3.0` publishes the signed APK and its checksum to GitHub Releases. The workflow checks the signing certificate, package, release flag and version before publishing. The private key stays off GitHub.
